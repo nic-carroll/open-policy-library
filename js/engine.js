@@ -1,0 +1,644 @@
+/* Open Policy Library: Core Engines
+   Word level redline diff, sentence level Authority Alignment,
+   local search & grounded Q&A, TXT/MD/CSV importer, optional Gemini API & Sync connector. */
+
+window.PolicyEngine = (function () {
+  const STOP_WORDS = new Set([
+    'a', 'an', 'and', 'are', 'as', 'at', 'be', 'by', 'for', 'from', 'has', 'have',
+    'in', 'is', 'it', 'its', 'of', 'on', 'or', 'that', 'the', 'to', 'was', 'were',
+    'will', 'with', 'this', 'these', 'those', 'their', 'they', 'such', 'any', 'all'
+  ]);
+
+  const MODALS_STRONG = /\b(must|shall|required|prohibited|never|mandatory)\b/gi;
+  const MODALS_WEAK = /\b(may|should|optional|recommended|encouraged)\b/gi;
+  const NUM_RX = /(?:\$[\d,]+(?:\.\d+)?|\b\d+(?:,\d{3})*(?:\.\d+)?%?(?:\s*(?:calendar|business|school|academic)?\s*(?:days?|hours?|months?|years?|miles?))?\b)/gi;
+
+  function escapeHtml(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  /* ---------- Word level LCS redline diff ---------- */
+  function tokenizeWords(str) {
+    return String(str || '').trim().split(/(\s+)/).filter(Boolean);
+  }
+
+  function diffWords(oldText, newText) {
+    const a = tokenizeWords(oldText);
+    const b = tokenizeWords(newText);
+    const m = a.length;
+    const n = b.length;
+
+    // Guard for very large paragraphs
+    if (m * n > 250000) {
+      const out = [];
+      if (oldText) out.push({ type: 'del', text: oldText });
+      if (newText) out.push({ type: 'add', text: newText });
+      return out;
+    }
+
+    const dp = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1));
+    for (let i = m - 1; i >= 0; i--) {
+      for (let j = n - 1; j >= 0; j--) {
+        if (a[i] === b[j]) dp[i][j] = dp[i + 1][j + 1] + 1;
+        else dp[i][j] = dp[i + 1][j] >= dp[i][j + 1] ? dp[i + 1][j] : dp[i][j + 1];
+      }
+    }
+
+    const ops = [];
+    let i = 0;
+    let j = 0;
+    while (i < m && j < n) {
+      if (a[i] === b[j]) {
+        ops.push({ type: 'eq', text: a[i] });
+        i++;
+        j++;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        ops.push({ type: 'del', text: a[i] });
+        i++;
+      } else {
+        ops.push({ type: 'add', text: b[j] });
+        j++;
+      }
+    }
+    while (i < m) { ops.push({ type: 'del', text: a[i++] }); }
+    while (j < n) { ops.push({ type: 'add', text: b[j++] }); }
+
+    const merged = [];
+    for (const op of ops) {
+      const prev = merged[merged.length - 1];
+      if (prev && prev.type === op.type) prev.text += op.text;
+      else merged.push({ type: op.type, text: op.text });
+    }
+    return merged;
+  }
+
+  function renderRedlineHtml(oldText, newText) {
+    const ops = diffWords(oldText, newText);
+    return ops.map(op => {
+      const safe = escapeHtml(op.text);
+      if (op.type === 'add') return '<ins class="redline-add">' + safe + '</ins>';
+      if (op.type === 'del') return '<del class="redline-del">' + safe + '</del>';
+      return safe;
+    }).join('');
+  }
+
+  /* ---------- Sentence level Authority Alignment ---------- */
+  function splitSentences(text) {
+    return String(text || '')
+      .replace(/\s+/g, ' ')
+      .split(/(?<=[.!?])\s+/)
+      .map(s => s.trim())
+      .filter(s => s.length >= 20);
+  }
+
+  function contentTokens(sentence) {
+    const words = String(sentence || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9$\s]/g, ' ')
+      .split(/\s+/)
+      .filter(w => w.length > 2 && !STOP_WORDS.has(w));
+    return new Set(words);
+  }
+
+  function similarity(setA, setB) {
+    if (!setA.size || !setB.size) return 0;
+    let inter = 0;
+    for (const w of setA) {
+      if (setB.has(w)) inter++;
+    }
+    const union = setA.size + setB.size - inter;
+    return union ? inter / union : 0;
+  }
+
+  function extractNumbers(s) {
+    const m = String(s || '').match(NUM_RX) || [];
+    return m.map(x => x.toLowerCase().replace(/\s+/g, ' ').trim());
+  }
+
+  function modalStrength(s) {
+    const strong = (String(s || '').match(MODALS_STRONG) || []).length;
+    const weak = (String(s || '').match(MODALS_WEAK) || []).length;
+    if (strong > 0 && weak === 0) return 'strong';
+    if (weak > 0 && strong === 0) return 'weak';
+    if (strong > 0 && weak > 0) return 'mixed';
+    return 'neutral';
+  }
+
+  function analyzePolicyAlignment(policy, authorities) {
+    const authSentences = [];
+    for (const auth of (authorities || [])) {
+      for (const sec of (auth.sections || [])) {
+        for (const s of splitSentences(sec.text)) {
+          authSentences.push({
+            authId: auth.id,
+            authCode: auth.code,
+            authTitle: auth.title,
+            authSource: auth.source,
+            heading: sec.heading,
+            text: s,
+            tokens: contentTokens(s),
+            nums: extractNumbers(s),
+            modal: modalStrength(s)
+          });
+        }
+      }
+    }
+
+    const polText = (policy.paragraphs || []).map(p => p.text).join(' ');
+    const polSentences = splitSentences(polText);
+    const findings = [];
+    let same = 0;
+    let differs = 0;
+    let conflicts = 0;
+    let localOnly = 0;
+    const authHits = {};
+
+    for (const ps of polSentences) {
+      const pTokens = contentTokens(ps);
+      const pNums = extractNumbers(ps);
+      const pModal = modalStrength(ps);
+
+      let best = null;
+      let bestScore = 0;
+      for (const as of authSentences) {
+        const sc = similarity(pTokens, as.tokens);
+        if (sc > bestScore) {
+          bestScore = sc;
+          best = as;
+        }
+      }
+
+      if (!best || bestScore < 0.28) {
+        localOnly++;
+        findings.push({
+          status: 'Local Only',
+          score: Math.round(bestScore * 100),
+          policySentence: ps,
+          authoritySentence: '',
+          authorityCode: '',
+          authorityTitle: '',
+          reason: 'No close equivalent found in the loaded governing authority manuals.'
+        });
+        continue;
+      }
+
+      authHits[best.authCode] = (authHits[best.authCode] || 0) + 1;
+
+      const numsDiffer = (pNums.length > 0 || best.nums.length > 0) &&
+        JSON.stringify(pNums) !== JSON.stringify(best.nums);
+      const modalConflict = (pModal === 'weak' && best.modal === 'strong') ||
+        (pModal === 'strong' && best.modal === 'weak');
+
+      if (bestScore >= 0.72 && !numsDiffer && !modalConflict) {
+        same++;
+        findings.push({
+          status: 'Same',
+          score: Math.round(bestScore * 100),
+          policySentence: ps,
+          authoritySentence: best.text,
+          authorityCode: best.authCode,
+          authorityTitle: best.authTitle,
+          reason: 'Substantially matches the governing authority wording.'
+        });
+      } else if (numsDiffer || modalConflict) {
+        conflicts++;
+        const reasons = [];
+        if (numsDiffer) {
+          reasons.push('Numeric or timeframe mismatch (Local: ' + (pNums.join(', ') || 'none') + '; Authority: ' + (best.nums.join(', ') || 'none') + ')');
+        }
+        if (modalConflict) {
+          reasons.push('Obligation verb mismatch (Local uses ' + pModal + ' wording; Authority uses ' + best.modal + ' wording)');
+        }
+        findings.push({
+          status: 'Possible Conflict',
+          score: Math.round(bestScore * 100),
+          policySentence: ps,
+          authoritySentence: best.text,
+          authorityCode: best.authCode,
+          authorityTitle: best.authTitle,
+          reason: reasons.join('. ') + '.'
+        });
+      } else {
+        differs++;
+        findings.push({
+          status: 'Differs',
+          score: Math.round(bestScore * 100),
+          policySentence: ps,
+          authoritySentence: best.text,
+          authorityCode: best.authCode,
+          authorityTitle: best.authTitle,
+          reason: 'Addresses a similar requirement with different phrasing.'
+        });
+      }
+    }
+
+    const total = polSentences.length;
+    const matched = same + differs + conflicts;
+    const matchedPct = total ? Math.round((matched / total) * 100) : 0;
+    const closestAuth = Object.entries(authHits).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+
+    let verdict = 'Local Only';
+    if (conflicts > 0) verdict = 'Needs Revision (Conflict)';
+    else if (total > 0 && same === total) verdict = 'Redundant Candidate';
+    else if (matchedPct >= 75 && same >= matched * 0.7 && conflicts === 0) verdict = 'Redundant Candidate';
+    else if (differs > 0) verdict = 'Review Differences';
+    else if (same > 0) verdict = 'Aligned';
+
+    return {
+      policyId: policy.id,
+      total,
+      matched,
+      matchedPct,
+      same,
+      differs,
+      conflicts,
+      localOnly,
+      closestAuth,
+      verdict,
+      findings
+    };
+  }
+
+  /* ---------- Full Text Search & Local Q&A ---------- */
+  function searchCorpus(query, state) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return [];
+    const terms = q.replace(/[^a-z0-9$\s]/g, ' ').split(/\s+/).filter(w => w.length > 1 && !STOP_WORDS.has(w));
+    const effectiveTerms = terms.length ? terms : [q];
+    const results = [];
+
+    for (const p of (state.policies || [])) {
+      for (const para of (p.paragraphs || [])) {
+        const hay = (p.number + ' ' + p.title + ' ' + p.area + ' ' + para.heading + ' ' + para.text).toLowerCase();
+        let score = 0;
+        if (hay.includes(q)) score += 12;
+        for (const t of effectiveTerms) {
+          if (hay.includes(t)) {
+            score += 3;
+            if ((p.title + ' ' + para.heading).toLowerCase().includes(t)) score += 4;
+          }
+        }
+        if (score > 0) {
+          results.push({
+            kind: 'policy',
+            docId: p.id,
+            code: p.number || p.id,
+            title: p.title,
+            source: p.area,
+            heading: para.heading,
+            text: para.text,
+            score
+          });
+        }
+      }
+    }
+
+    for (const a of (state.authorities || [])) {
+      for (const sec of (a.sections || [])) {
+        const hay = (a.code + ' ' + a.title + ' ' + a.source + ' ' + sec.heading + ' ' + sec.text).toLowerCase();
+        let score = 0;
+        if (hay.includes(q)) score += 12;
+        for (const t of effectiveTerms) {
+          if (hay.includes(t)) {
+            score += 3;
+            if ((a.title + ' ' + sec.heading).toLowerCase().includes(t)) score += 4;
+          }
+        }
+        if (score > 0) {
+          results.push({
+            kind: 'authority',
+            docId: a.id,
+            code: a.code,
+            title: a.title,
+            source: a.source,
+            heading: sec.heading,
+            text: sec.text,
+            score
+          });
+        }
+      }
+    }
+
+    return results.sort((a, b) => b.score - a.score).slice(0, 24);
+  }
+
+  function answerQuestionOffline(question, state) {
+    const hits = searchCorpus(question, state).slice(0, 4);
+    if (!hits.length) {
+      return {
+        mode: 'local',
+        answer: 'No matching policy or governing authority passages were found for that question. Try searching with specific keywords such as training, procurement, FERPA, telework, MFA, or background checks.',
+        citations: []
+      };
+    }
+
+    const lines = [
+      'Based on the loaded policy library and governing authority manuals, here are the most relevant provisions:'
+    ];
+    hits.forEach((hit, idx) => {
+      lines.push((idx + 1) + '. [' + hit.code + '] ' + hit.title + ' (' + hit.heading + '): ' + hit.text);
+    });
+
+    return {
+      mode: 'local',
+      answer: lines.join('\n\n'),
+      citations: hits.map(h => ({
+        kind: h.kind,
+        docId: h.docId,
+        label: h.code + ': ' + h.title + ' (' + h.heading + ')'
+      }))
+    };
+  }
+
+  /* ---------- Optional Gemini API Integration ---------- */
+  async function askGemini(question, state, apiKey) {
+    const hits = searchCorpus(question, state).slice(0, 8);
+    if (!hits.length) {
+      return answerQuestionOffline(question, state);
+    }
+
+    const contextBlock = hits.map((h, i) =>
+      'SOURCE ' + (i + 1) + ' (' + (h.kind === 'policy' ? state.institution.name : state.institution.authorityName) + ' | ' + h.code + ' ' + h.title + ' | ' + h.heading + '):\n' + h.text
+    ).join('\n\n');
+
+    const prompt = [
+      'You are a policy compliance assistant for ' + state.institution.name + ' (' + state.institution.type + ').',
+      'Answer the question using ONLY the provided policy and governing authority excerpts below.',
+      'Cite the exact policy number or authority code in brackets (for example [IFBG] or [SBOE-IT-101]).',
+      'If institutional policy conflicts with governing authority, explicitly highlight the difference.',
+      'Do not use em dashes or en dashes in your response.',
+      '',
+      'QUESTION: ' + question,
+      '',
+      'EXCERPTS:',
+      contextBlock
+    ].join('\n');
+
+    const resp = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(apiKey),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.2, maxOutputTokens: 900 }
+        })
+      }
+    );
+
+    if (!resp.ok) {
+      const errText = await resp.text();
+      throw new Error('Gemini API error (' + resp.status + '): ' + errText.slice(0, 180));
+    }
+    const json = await resp.json();
+    const text = json?.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || 'No response returned.';
+    return {
+      mode: 'gemini',
+      answer: text.trim(),
+      citations: hits.slice(0, 5).map(h => ({
+        kind: h.kind,
+        docId: h.docId,
+        label: h.code + ': ' + h.title + ' (' + h.heading + ')'
+      }))
+    };
+  }
+
+  async function summarizeAlignmentGemini(policy, analysis, state, apiKey) {
+    const findingsText = analysis.findings.map((f, i) =>
+      (i + 1) + '. [' + f.status + '] Local: "' + f.policySentence + '" | Authority (' + (f.authorityCode || 'None') + '): "' + (f.authoritySentence || 'None') + '" | Note: ' + f.reason
+    ).join('\n');
+
+    const prompt = [
+      'Review this sentence level alignment report for ' + state.institution.name + '.',
+      'Policy: ' + policy.number + ' ' + policy.title,
+      'Governing Authority: ' + state.institution.authorityName,
+      'Provide a concise 3 bullet executive recommendation (keep, revise, or retire) and concrete suggested wording fixes for any conflicts. Do not use em dashes or en dashes.',
+      '',
+      findingsText
+    ].join('\n');
+
+    const resp = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(apiKey),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.2, maxOutputTokens: 600 }
+        })
+      }
+    );
+    if (!resp.ok) throw new Error('Gemini API returned HTTP ' + resp.status);
+    const json = await resp.json();
+    return (json?.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '').trim();
+  }
+
+  /* ---------- Document Importers (TXT / MD / CSV) ---------- */
+  function parseDateLoose(str) {
+    if (!str) return '';
+    const s = String(str).replace(/\s*\/\s*/g, '/').trim();
+    let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return m[0];
+    m = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+    if (m) {
+      let y = parseInt(m[3], 10);
+      if (y < 100) y += 2000;
+      const mo = String(parseInt(m[1], 10)).padStart(2, '0');
+      const d = String(parseInt(m[2], 10)).padStart(2, '0');
+      return y + '-' + mo + '-' + d;
+    }
+    const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+    m = s.match(/(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(\d{4})/i);
+    if (m) {
+      const mo = String(months.indexOf(m[1].toLowerCase()) + 1).padStart(2, '0');
+      const d = String(parseInt(m[2], 10)).padStart(2, '0');
+      return m[3] + '-' + mo + '-' + d;
+    }
+    return '';
+  }
+
+  function parseTextPolicy(filename, rawText, defaultArea, defaultCycle) {
+    const text = String(rawText || '').replace(/\r\n/g, '\n');
+    const lines = text.split('\n');
+    const metaField = rx => {
+      const m = text.match(rx);
+      return m ? m[1].trim() : '';
+    };
+
+    const num = metaField(/(?:Policy\s*Number|Number|Code)\s*:\s*([A-Za-z0-9._-]+)/i);
+    const subject = metaField(/(?:Subject|Title)\s*:\s*([^\n\t]+?)(?:\s{2,}(?:Issued|Revised|Reviewed|Number|Page|Updated)\b|$)/i);
+    const area = metaField(/Area\s*:\s*([^\n\t]+?)(?:\s{2,}|Number:|Issued:|$)/i) || defaultArea || 'Administration';
+    const owner = metaField(/(?:Responsible\s*Party|Owner)\s*:\s*([^\n\t]+?)(?:\s{2,}|Page|$)/i) || 'Policy Owner';
+    const issued = parseDateLoose(metaField(/Issued\s*:\s*([^\n]+)/i));
+    const revised = parseDateLoose(metaField(/Revised\s*:\s*([^\n]+)/i));
+    const reviewed = parseDateLoose(metaField(/Reviewed\s*:\s*([^\n]+)/i));
+
+    let title = subject;
+    if (!title) {
+      for (const l of lines) {
+        const cleaned = l.replace(/^#+\s*/, '').trim();
+        if (cleaned && !/^Page\s+\d+\s+of\s+\d+/i.test(cleaned) && cleaned.length >= 4) {
+          title = cleaned;
+          break;
+        }
+      }
+    }
+    if (!title) title = filename.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+
+    // Split into paragraphs or Markdown sections
+    const paragraphs = [];
+    const blocks = text.split(/\n\s*\n+/).map(b => b.trim()).filter(Boolean);
+    let idx = 1;
+    for (const block of blocks) {
+      if (/^Page\s+\d+\s+of\s+\d+$/i.test(block)) continue;
+      if (/^Area:\s/i.test(block) && /Number:/i.test(block)) continue;
+      const bLines = block.split('\n').map(x => x.trim()).filter(Boolean);
+      if (!bLines.length) continue;
+      if (bLines.length > 1 && (bLines[0].startsWith('#') || bLines[0].length < 65)) {
+        const heading = bLines[0].replace(/^#+\s*/, '').replace(/:$/, '');
+        const body = bLines.slice(1).join(' ');
+        if (body.length > 15) {
+          paragraphs.push({ id: 'p' + idx++, heading, text: body });
+          continue;
+        }
+      }
+      const joined = bLines.join(' ');
+      if (joined === title) continue;
+      if (joined.length > 15) {
+        paragraphs.push({ id: 'p' + idx++, heading: 'Section ' + idx, text: joined });
+      }
+    }
+    if (!paragraphs.length) {
+      paragraphs.push({ id: 'p1', heading: 'Policy Text', text: text.trim() || 'Imported policy text.' });
+    }
+
+    const id = 'pol-imp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+    return {
+      id,
+      number: num || ('POL-' + Math.floor(100 + Math.random() * 900)),
+      title,
+      area,
+      owner,
+      status: 'Published',
+      stage: 'published',
+      issued: issued || new Date().toISOString().slice(0, 10),
+      revised: revised || '',
+      reviewed: reviewed || '',
+      cycleMonths: defaultCycle || 24,
+      authorityRefs: [],
+      paragraphs,
+      versions: [
+        { label: 'v1.0 (Imported)', date: new Date().toISOString().slice(0, 10), kind: 'Published', note: 'Imported from ' + filename }
+      ]
+    };
+  }
+
+  function parseCsvRows(csvText) {
+    const rows = [];
+    let row = [];
+    let cell = '';
+    let inQuotes = false;
+    const text = String(csvText || '').replace(/\r\n/g, '\n');
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (ch === '"') inQuotes = false;
+        else cell += ch;
+      } else {
+        if (ch === '"') inQuotes = true;
+        else if (ch === ',') { row.push(cell.trim()); cell = ''; }
+        else if (ch === '\n') { row.push(cell.trim()); if (row.some(Boolean)) rows.push(row); row = []; cell = ''; }
+        else cell += ch;
+      }
+    }
+    if (cell.length || row.length) {
+      row.push(cell.trim());
+      if (row.some(Boolean)) rows.push(row);
+    }
+    return rows;
+  }
+
+  function parseCsvRegister(csvText, defaultCycle) {
+    const rows = parseCsvRows(csvText);
+    if (rows.length < 2) return [];
+    const headers = rows[0].map(h => h.toLowerCase());
+    const col = (...names) => headers.findIndex(h => names.some(n => h.includes(n)));
+    const iTitle = col('title', 'policy', 'name', 'subject');
+    const iNum = col('number', 'code', 'id');
+    const iArea = col('area', 'category', 'collection', 'section');
+    const iOwner = col('owner', 'responsible', 'department');
+    const iStatus = col('status');
+    const iIssued = col('issued', 'adopted');
+    const iRevised = col('revised', 'updated');
+    const iReviewed = col('reviewed');
+    const iText = col('text', 'body', 'summary', 'description');
+
+    const policies = [];
+    for (let r = 1; r < rows.length; r++) {
+      const line = rows[r];
+      const title = (iTitle >= 0 ? line[iTitle] : line[0]) || '';
+      if (!title) continue;
+      const body = (iText >= 0 ? line[iText] : '') || 'Imported from CSV policy register. Open a revision to paste or attach the full policy text.';
+      const statusRaw = (iStatus >= 0 ? line[iStatus] : 'Published') || 'Published';
+      const isWithdrawn = /withdrawn|retired/i.test(statusRaw);
+      policies.push({
+        id: 'pol-csv-' + Date.now().toString(36) + '-' + r,
+        number: (iNum >= 0 && line[iNum]) ? line[iNum] : ('CSV-' + r),
+        title,
+        area: (iArea >= 0 && line[iArea]) ? line[iArea] : 'Administration',
+        owner: (iOwner >= 0 && line[iOwner]) ? line[iOwner] : 'Policy Owner',
+        status: isWithdrawn ? 'Withdrawn' : 'Published',
+        stage: isWithdrawn ? 'retired' : 'published',
+        issued: parseDateLoose(iIssued >= 0 ? line[iIssued] : '') || new Date().toISOString().slice(0, 10),
+        revised: parseDateLoose(iRevised >= 0 ? line[iRevised] : ''),
+        reviewed: parseDateLoose(iReviewed >= 0 ? line[iReviewed] : ''),
+        cycleMonths: defaultCycle || 24,
+        authorityRefs: [],
+        paragraphs: [{ id: 'p1', heading: 'Policy Provision', text: body }],
+        versions: [{ label: 'v1.0 (CSV Import)', date: new Date().toISOString().slice(0, 10), kind: isWithdrawn ? 'Retired' : 'Published', note: 'Imported from CSV register.' }]
+      });
+    }
+    return policies;
+  }
+
+  /* ---------- Optional Remote Sync Connector ---------- */
+  async function pushRemoteSync(endpointUrl, state) {
+    const resp = await fetch(endpointUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'saveState', stamp: Date.now(), state })
+    });
+    if (!resp.ok) throw new Error('Sync endpoint returned HTTP ' + resp.status);
+    return await resp.json().catch(() => ({ ok: true }));
+  }
+
+  async function pullRemoteSync(endpointUrl) {
+    const sep = endpointUrl.includes('?') ? '&' : '?';
+    const resp = await fetch(endpointUrl + sep + 'action=loadState');
+    if (!resp.ok) throw new Error('Sync endpoint returned HTTP ' + resp.status);
+    const data = await resp.json();
+    if (data && data.state) return data.state;
+    if (data && data.json) return JSON.parse(data.json);
+    throw new Error('Remote endpoint did not return a valid policy library state.');
+  }
+
+  return {
+    escapeHtml,
+    diffWords,
+    renderRedlineHtml,
+    analyzePolicyAlignment,
+    searchCorpus,
+    answerQuestionOffline,
+    askGemini,
+    summarizeAlignmentGemini,
+    parseTextPolicy,
+    parseCsvRegister,
+    pushRemoteSync,
+    pullRemoteSync
+  };
+})();

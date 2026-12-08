@@ -1,0 +1,2346 @@
+/* Open Policy Library: Application Controller
+   Universal policy lifecycle, tracked changes, review cycles, and governing authority
+   alignment platform for K12 school districts and higher education institutions. */
+
+(() => {
+  const STORAGE_KEY = 'open_policy_library_state_v1';
+  const SETTINGS_KEY = 'open_policy_library_settings_v1';
+
+  const STAGES = [
+    ['drafting', 'Drafting'],
+    ['review', 'In Review'],
+    ['final', 'Final Review'],
+    ['approval', 'In Approval'],
+    ['approved', 'Approved'],
+    ['published', 'Published'],
+    ['retired', 'Retired']
+  ];
+  const STAGE_MAP = Object.fromEntries(STAGES);
+  const DRAFT_STATUSES = ['Drafting', 'In Review', 'Final Review', 'In Approval', 'Approved', 'Published', 'Withdrawn'];
+  const ITEM_STATUSES = ['Not Started', 'In Review', 'Changes Drafted', 'No Changes Needed', 'Retire Proposed', 'Sent to Owner', 'Done'];
+  const ROLES = ['Super Administrator', 'Policy Administrator', 'Policy Owner', 'Reviewer', 'Viewer'];
+
+  let STATE = null;
+  let SETTINGS = { geminiApiKey: '', syncUrl: '', autoSync: false };
+  const UI = {
+    view: 'leadership',
+    id: null,
+    regFilter: { q: '', area: '', status: '', stage: '', due: '' },
+    alignFilter: { q: '', verdict: '' },
+    draftFilter: { q: '', kind: '', showClosed: false },
+    draftMode: 'markup',
+    draftCategory: '',
+    searchQ: '',
+    askThread: [],
+    actFilter: { q: '', kind: '' }
+  };
+
+  const $ = id => document.getElementById(id);
+  const E = window.PolicyEngine;
+
+  function h(tag, attrs, ...children) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'html') el.innerHTML = v;
+      else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? '' : String(v));
+    }
+    for (const kid of children.flat(Infinity)) {
+      if (kid === null || kid === undefined || kid === false) continue;
+      el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+    }
+    return el;
+  }
+
+  /* ---------- Persistence & Settings ---------- */
+  function loadSettings() {
+    try {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      if (raw) SETTINGS = Object.assign(SETTINGS, JSON.parse(raw));
+    } catch (e) { /* ignore storage errors */ }
+  }
+
+  function saveSettings() {
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(SETTINGS)); } catch (e) { /* ignore */ }
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.institution && Array.isArray(parsed.policies)) return parsed;
+      }
+    } catch (e) { /* fallback to preset */ }
+    return window.POLICY_PRESETS.k12();
+  }
+
+  function saveState(logMessage, logKind) {
+    if (logMessage) {
+      const actor = activeUser();
+      STATE.activity.unshift({
+        id: 'act-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+        at: new Date().toISOString(),
+        by: actor ? actor.name : 'Administrator',
+        kind: logKind || 'Update',
+        text: logMessage
+      });
+      if (STATE.activity.length > 300) STATE.activity.length = 300;
+    }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(STATE));
+    } catch (e) {
+      toast('Browser storage limit reached. Use JSON backup in Institution Setup.');
+    }
+    if (SETTINGS.autoSync && SETTINGS.syncUrl) {
+      E.pushRemoteSync(SETTINGS.syncUrl, STATE).catch(() => {});
+    }
+  }
+
+  function switchPreset(presetId) {
+    const builder = window.POLICY_PRESETS[presetId];
+    if (!builder) return;
+    STATE = builder();
+    UI.askThread = [];
+    UI.regFilter = { q: '', area: '', status: '', stage: '', due: '' };
+    saveState();
+    applyBrand();
+    go(presetId === 'blank' ? 'setup' : 'leadership');
+    toast('Loaded preset: ' + STATE.institution.name);
+  }
+
+  /* ---------- Dates, Health, Permissions ---------- */
+  function todayIso() { return new Date().toISOString().slice(0, 10); }
+
+  function niceDate(iso) {
+    if (!iso) return 'Not set';
+    const d = new Date(iso.slice(0, 10) + 'T12:00:00Z');
+    if (isNaN(d.getTime())) return String(iso);
+    return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  }
+
+  function addMonths(iso, months) {
+    const d = new Date(iso.slice(0, 10) + 'T12:00:00Z');
+    d.setUTCMonth(d.getUTCMonth() + Number(months || 24));
+    return d.toISOString().slice(0, 10);
+  }
+
+  function daysBetween(isoA, isoB) {
+    return Math.round((Date.parse(isoA + 'T12:00:00Z') - Date.parse(isoB + 'T12:00:00Z')) / 86400000);
+  }
+
+  function policyReviewStatus(p) {
+    if (p.status === 'Withdrawn' || p.stage === 'retired') return { state: 'retired', due: '', days: null };
+    const base = p.reviewed || p.revised || p.issued;
+    if (!base) return { state: 'none', due: '', days: null };
+    const due = addMonths(base, p.cycleMonths || STATE.institution.defaultCycleMonths || 24);
+    const days = daysBetween(due, todayIso());
+    const state = days < 0 ? 'over' : days <= 90 ? 'soon' : 'ok';
+    return { state, due, days };
+  }
+
+  function activeUser() {
+    return (STATE.users || []).find(u => u.id === STATE.activeUserId) || STATE.users[0] || {
+      id: 'u-default', name: 'Policy Administrator', title: 'Administrator', role: 'Super Administrator', canEdit: true
+    };
+  }
+
+  function canEdit() {
+    const u = activeUser();
+    return !!(u && u.canEdit);
+  }
+
+  function policyById(id) { return (STATE.policies || []).find(p => p.id === id); }
+  function revisionById(id) { return (STATE.revisions || []).find(r => r.id === id); }
+  function reviewById(id) { return (STATE.reviews || []).find(r => r.id === id); }
+  function authById(id) { return (STATE.authorities || []).find(a => a.id === id); }
+
+  function allAlignmentReports() {
+    return (STATE.policies || [])
+      .filter(p => p.status !== 'Withdrawn')
+      .map(p => ({ policy: p, report: E.analyzePolicyAlignment(p, STATE.authorities) }));
+  }
+
+  /* ---------- UI Helpers (Toast, Modal, CSV) ---------- */
+  let toastTimer = null;
+  function toast(msg) {
+    const el = $('snack');
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.hidden = true; }, 3200);
+  }
+
+  function openDialog(title, contentNode) {
+    const dlg = $('app-dialog');
+    $('dlg-title').textContent = title;
+    const body = $('dlg-body');
+    body.replaceChildren(contentNode);
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function closeDialog() {
+    const dlg = $('app-dialog');
+    if (dlg.open) dlg.close();
+  }
+
+  function downloadFile(filename, content, mime) {
+    const blob = new Blob([content], { type: mime || 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function exportRegisterCsv(rows) {
+    const header = ['Number', 'Title', 'Area', 'Owner', 'Status', 'Stage', 'Issued', 'Last Revised', 'Last Reviewed', 'Review Due'];
+    const esc = v => {
+      const s = String(v === null || v === undefined ? '' : v);
+      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    const lines = [header].concat(rows.map(p => {
+      const rv = policyReviewStatus(p);
+      return [p.number, p.title, p.area, p.owner, p.status, STAGE_MAP[p.stage] || p.stage, p.issued, p.revised, p.reviewed, rv.due];
+    })).map(r => r.map(esc).join(',')).join('\n');
+    downloadFile((STATE.institution.shortName || 'policy').toLowerCase() + '_policy_register.csv', lines, 'text/csv;charset=utf-8');
+    toast('Downloaded CSV policy register (' + rows.length + ' rows)');
+  }
+
+  function pillForDue(rv) {
+    if (rv.state === 'retired') return h('span', { class: 'pill neutral' }, 'Retired');
+    if (rv.state === 'over') return h('span', { class: 'pill bad', title: Math.abs(rv.days) + ' days overdue' }, 'Overdue (' + niceDate(rv.due) + ')');
+    if (rv.state === 'soon') return h('span', { class: 'pill warn', title: rv.days + ' days remaining' }, 'Due Soon (' + niceDate(rv.due) + ')');
+    if (rv.state === 'ok') return h('span', { class: 'pill ok' }, niceDate(rv.due));
+    return h('span', { class: 'pill neutral' }, 'No date');
+  }
+
+  function pillForStage(stage) {
+    const cls = stage === 'published' ? 'ok' : stage === 'retired' ? 'neutral' : stage === 'approved' ? 'primary' : 'info';
+    return h('span', { class: 'pill ' + cls }, STAGE_MAP[stage] || stage);
+  }
+
+  function pillForVerdict(verdict) {
+    if (verdict.includes('Conflict')) return h('span', { class: 'pill bad' }, verdict);
+    if (verdict.includes('Redundant')) return h('span', { class: 'pill warn' }, verdict);
+    if (verdict.includes('Differences')) return h('span', { class: 'pill info' }, verdict);
+    if (verdict === 'Aligned') return h('span', { class: 'pill ok' }, verdict);
+    return h('span', { class: 'pill neutral' }, verdict);
+  }
+
+  /* ---------- Navigation & Branding ---------- */
+  function getSections() {
+    const authLabel = STATE.institution.authorityShort || 'Authority';
+    const openRevs = (STATE.revisions || []).filter(r => !['Published', 'Withdrawn'].includes(r.status)).length;
+    const pendingChanges = (STATE.revisions || []).reduce((acc, r) => acc + (r.changes || []).filter(c => c.decision === 'pending').length, 0);
+    return [
+      { label: 'Dashboard', pages: [['leadership', 'Dashboard'], ['activity', 'Activity Log']] },
+      { label: 'Policies', count: (STATE.policies || []).length, pages: [['register', 'All Policies']] },
+      { label: 'Search', pages: [['ask', 'Ask a Question'], ['search', 'Search Text'], ['browse', 'Browse Documents'], ['changes', 'What Changed']] },
+      { label: authLabel + ' Alignment', count: pendingChanges || null, pages: [['alignment', authLabel + ' Alignment'], ['topicmatrix', 'Topic Matrix & Review'], ['bulkdecide', 'Decide Pending Changes']] },
+      { label: 'Revisions', count: openRevs || null, pages: [['drafts', 'Revisions & Review Cycles']] },
+      { label: 'Setup & Import', pages: [['setup', 'Institution Setup & Import'], ['access', 'Access & Roles']] },
+      { label: 'How It Works', pages: [['lifecycle', 'How a Policy Moves'], ['guide', 'Directions']] }
+    ];
+  }
+
+  const DETAIL_PARENT = {
+    policy: 'register',
+    alignmentdetail: 'alignment',
+    draft: 'drafts',
+    review: 'drafts'
+  };
+
+  function applyBrand() {
+    const inst = STATE.institution;
+    document.documentElement.style.setProperty('--md-primary', inst.accentColor || '#0B57D0');
+    $('brand-mark').textContent = (inst.shortName || inst.name.slice(0, 2)).slice(0, 4).toUpperCase();
+    $('brand-name').textContent = inst.name;
+    $('brand-sub').textContent = inst.type + ' | Policy Library';
+    $('foot-left').textContent = inst.name + ' Policy Library (' + inst.type + ')';
+    document.title = inst.name + ' | Policy Library';
+    const sw = $('preset-switcher');
+    if (sw && STATE.presetId) sw.value = STATE.presetId;
+    const u = activeUser();
+    $('active-user-label').textContent = u.name + ' (' + u.role + ')';
+  }
+
+  function renderNav() {
+    const sections = getSections();
+    const activePage = DETAIL_PARENT[UI.view] || UI.view;
+    const activeSec = sections.find(s => s.pages.some(p => p[0] === activePage)) || sections[0];
+
+    const mainTabs = $('main-tabs');
+    mainTabs.replaceChildren(...sections.map(sec => {
+      const isAct = sec === activeSec;
+      return h('button', {
+        type: 'button',
+        class: 'app-tab' + (isAct ? ' active' : ''),
+        onclick: () => go(sec.pages[0][0])
+      }, sec.label, sec.count ? h('span', { class: 'count' }, sec.count) : null);
+    }));
+
+    const subWrap = $('subnav-wrap');
+    const subnav = $('subnav');
+    if (activeSec.pages.length > 1) {
+      subWrap.hidden = false;
+      subnav.replaceChildren(...activeSec.pages.map(([vid, label]) =>
+        h('button', {
+          type: 'button',
+          class: 'subtab' + (activePage === vid ? ' active' : ''),
+          onclick: () => go(vid)
+        }, label)
+      ));
+    } else {
+      subWrap.hidden = true;
+    }
+  }
+
+  function go(view, id) {
+    UI.view = view;
+    UI.id = id || null;
+    const targetHash = id ? '#' + view + '/' + encodeURIComponent(id) : '#' + view;
+    if (location.hash !== targetHash) history.replaceState(null, '', targetHash);
+    render();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  function render() {
+    applyBrand();
+    renderNav();
+    for (const sec of document.querySelectorAll('main > section.view')) {
+      sec.hidden = sec.id !== UI.view;
+    }
+    const map = {
+      leadership: renderDashboard,
+      register: renderRegister,
+      policy: renderPolicyDetail,
+      ask: renderAsk,
+      search: renderSearch,
+      browse: renderBrowse,
+      changes: renderChanges,
+      alignment: renderAlignment,
+      alignmentdetail: renderAlignmentDetail,
+      topicmatrix: renderTopicMatrix,
+      bulkdecide: renderBulkDecide,
+      drafts: renderDrafts,
+      draft: renderDraftEditor,
+      review: renderReviewDetail,
+      setup: renderSetup,
+      access: renderAccess,
+      activity: renderActivity,
+      lifecycle: renderLifecycle,
+      guide: renderGuide
+    };
+    const fn = map[UI.view] || renderDashboard;
+    fn();
+  }
+
+  /* ================================================================
+     1. DASHBOARD VIEW
+     ================================================================ */
+  function renderDashboard() {
+    const root = $('leadership');
+    const policies = STATE.policies || [];
+    const activePolicies = policies.filter(p => p.status !== 'Withdrawn');
+    const statuses = activePolicies.map(p => ({ p, rv: policyReviewStatus(p) }));
+    const okCount = statuses.filter(x => x.rv.state === 'ok').length;
+    const soonCount = statuses.filter(x => x.rv.state === 'soon').length;
+    const overCount = statuses.filter(x => x.rv.state === 'over').length;
+    const activeRevs = (STATE.revisions || []).filter(r => !['Published', 'Withdrawn'].includes(r.status));
+    const reports = allAlignmentReports();
+    const conflictPolicies = reports.filter(r => r.report.conflicts > 0);
+    const redundantPolicies = reports.filter(r => r.report.verdict === 'Redundant Candidate');
+
+    const head = h('div', { class: 'view-head' },
+      h('div', { class: 'text' },
+        h('h2', {}, 'Policy Dashboard'),
+        h('p', { class: 'muted' }, STATE.institution.name + ' published policies, review schedule, active revisions, and ' + STATE.institution.authorityShort + ' alignment in one view. Click any metric or bar to inspect the policies behind it.')
+      ),
+      h('div', { class: 'actions' },
+        h('button', { type: 'button', class: 'btn outlined', onclick: () => go('setup') }, 'Import or Configure'),
+        canEdit() ? h('button', { type: 'button', class: 'btn filled', onclick: () => openNewPolicyModal() }, '+ New Policy') : null
+      )
+    );
+
+    const kpis = h('div', { class: 'kpis' },
+      kpiTile(activePolicies.length, 'Active Policies', policies.length + ' total including retired', '', () => { UI.regFilter = { q: '', area: '', status: 'Published', stage: '', due: '' }; go('register'); }),
+      kpiTile(okCount, 'Within Review Cycle', activePolicies.length ? Math.round((okCount / activePolicies.length) * 100) + '% current' : 'No active policies', 'good', () => { UI.regFilter = { q: '', area: '', status: 'Published', stage: '', due: 'ok' }; go('register'); }),
+      kpiTile(soonCount, 'Due in Next 90 Days', 'Upcoming scheduled reviews', 'warn', () => { UI.regFilter = { q: '', area: '', status: 'Published', stage: '', due: 'soon' }; go('register'); }),
+      kpiTile(overCount, 'Overdue for Review', 'Past review cycle date', overCount ? 'bad' : 'good', () => { UI.regFilter = { q: '', area: '', status: 'Published', stage: '', due: 'over' }; go('register'); }),
+      kpiTile(activeRevs.length, 'Revisions in Progress', activeRevs.reduce((s, r) => s + (r.changes || []).filter(c => c.decision === 'pending').length, 0) + ' pending edits to decide', '', () => go('drafts')),
+      kpiTile(conflictPolicies.length, STATE.institution.authorityShort + ' Conflicts', redundantPolicies.length + ' redundant candidates', conflictPolicies.length ? 'bad' : 'good', () => { UI.alignFilter = { q: '', verdict: 'Needs Revision (Conflict)' }; go('alignment'); })
+    );
+
+    // Health by Area
+    const areas = [...new Set([...(STATE.institution.areas || []), ...activePolicies.map(p => p.area)])];
+    const areaRows = areas.map(area => {
+      const list = statuses.filter(x => x.p.area === area);
+      if (!list.length) return null;
+      const cOk = list.filter(x => x.rv.state === 'ok').length;
+      const cSoon = list.filter(x => x.rv.state === 'soon').length;
+      const cOver = list.filter(x => x.rv.state === 'over').length;
+      const cNone = list.length - cOk - cSoon - cOver;
+      const t = list.length;
+      return h('div', {
+        class: 'bar-row clickable',
+        onclick: () => { UI.regFilter = { q: '', area, status: 'Published', stage: '', due: '' }; go('register'); }
+      },
+        h('span', { class: 'bar-label', title: area }, area),
+        h('div', { class: 'bar-track' },
+          cOk ? h('div', { class: 'bar-seg ok', style: 'width:' + (100 * cOk / t) + '%' }) : null,
+          cSoon ? h('div', { class: 'bar-seg soon', style: 'width:' + (100 * cSoon / t) + '%' }) : null,
+          cOver ? h('div', { class: 'bar-seg over', style: 'width:' + (100 * cOver / t) + '%' }) : null,
+          cNone ? h('div', { class: 'bar-seg none', style: 'width:' + (100 * cNone / t) + '%' }) : null
+        ),
+        h('span', { class: 'bar-val' }, t + ' (' + cOver + ' overdue)')
+      );
+    }).filter(Boolean);
+
+    const healthCard = h('div', { class: 'panel' },
+      h('div', { class: 'panel-head' },
+        h('div', {}, h('h3', {}, 'Policy Health by Area'), h('p', {}, 'Published policies by review cycle status. Click any area to filter.')),
+        h('div', { class: 'legend' },
+          h('span', { class: 'legend-item' }, h('span', { class: 'swatch', style: 'background:var(--md-tertiary)' }), 'Current'),
+          h('span', { class: 'legend-item' }, h('span', { class: 'swatch', style: 'background:var(--md-caution)' }), 'Due Soon'),
+          h('span', { class: 'legend-item' }, h('span', { class: 'swatch', style: 'background:var(--md-error)' }), 'Overdue')
+        )
+      ),
+      areaRows.length ? h('div', { class: 'bar-list' }, areaRows) : h('p', { class: 'muted small' }, 'No published policies yet. Use Institution Setup to import policies.')
+    );
+
+    // Where the work is (Lifecycle Stages)
+    const stageCounts = STAGES.map(([key, label]) => ({
+      key, label, count: policies.filter(p => p.stage === key).length
+    }));
+    const maxStage = Math.max(1, ...stageCounts.map(s => s.count));
+    const stageCard = h('div', { class: 'panel' },
+      h('div', { class: 'panel-head' },
+        h('div', {}, h('h3', {}, 'Where the Work Is'), h('p', {}, 'Every policy by lifecycle stage. Click a stage to view matching policies.'))
+      ),
+      h('div', { class: 'bar-list' }, stageCounts.map(s =>
+        h('div', {
+          class: 'bar-row clickable',
+          onclick: () => { UI.regFilter = { q: '', area: '', status: '', stage: s.key, due: '' }; go('register'); }
+        },
+          h('span', { class: 'bar-label' }, s.label),
+          h('div', { class: 'bar-track' }, h('div', { class: 'bar-seg primary', style: 'width:' + (100 * s.count / maxStage) + '%' })),
+          h('span', { class: 'bar-val' }, s.count)
+        )
+      ))
+    );
+
+    // Revisions in Progress
+    const revsCard = h('div', { class: 'panel' },
+      h('div', { class: 'panel-head' },
+        h('div', {}, h('h3', {}, 'Revisions in Progress'), h('p', {}, 'Open policy revisions, pending edits, and open reviewer comments.')),
+        h('button', { type: 'button', class: 'btn text sm', onclick: () => go('drafts') }, 'All Revisions')
+      ),
+      activeRevs.length ? h('div', { class: 'table-wrapper auto-height', tabindex: '0', role: 'region', 'aria-label': 'Active revisions' },
+        h('table', {},
+          h('thead', {}, h('tr', {}, h('th', {}, 'Policy / Revision'), h('th', {}, 'Step'), h('th', {}, 'To Decide'), h('th', {}, 'Comments'), h('th', {}, 'Due'))),
+          h('tbody', {}, activeRevs.map(r => {
+            const p = policyById(r.policyId);
+            const pend = (r.changes || []).filter(c => c.decision === 'pending').length;
+            const openCmts = (r.comments || []).filter(c => c.status === 'open').length;
+            return h('tr', { class: 'clickable', onclick: () => go('draft', r.id) },
+              h('td', {}, h('strong', {}, p ? (p.number + ': ' + p.title) : r.title), h('div', { class: 'small muted' }, r.title)),
+              h('td', {}, h('span', { class: 'pill info' }, r.status)),
+              h('td', {}, pend ? h('span', { class: 'pill warn' }, pend + ' pending') : h('span', { class: 'pill ok' }, 'All decided')),
+              h('td', {}, openCmts ? openCmts + ' open' : 'None'),
+              h('td', {}, niceDate(r.due))
+            );
+          }))
+        )
+      ) : h('p', { class: 'muted small' }, 'No active revisions right now.')
+    );
+
+    // Needs Attention + Recent Activity
+    const attentionItems = [
+      ...conflictPolicies.map(x => ({
+        badge: h('span', { class: 'pill bad' }, 'Conflict'),
+        text: x.policy.number + ' ' + x.policy.title + ' (' + x.report.conflicts + ' sentence conflict' + (x.report.conflicts > 1 ? 's' : '') + ')',
+        action: () => go('alignmentdetail', x.policy.id)
+      })),
+      ...statuses.filter(x => x.rv.state === 'over').map(x => ({
+        badge: h('span', { class: 'pill warn' }, 'Overdue'),
+        text: x.p.number + ' ' + x.p.title + ' (due ' + niceDate(x.rv.due) + ')',
+        action: () => go('policy', x.p.id)
+      }))
+    ].slice(0, 6);
+
+    const attentionCard = h('div', { class: 'panel' },
+      h('div', { class: 'panel-head' },
+        h('div', {}, h('h3', {}, 'Needs Attention'), h('p', {}, 'Governing authority conflicts and overdue reviews.'))
+      ),
+      attentionItems.length ? h('div', { class: 'bar-list' }, attentionItems.map(it =>
+        h('div', { class: 'bar-row clickable', style: 'grid-template-columns:auto 1fr auto', onclick: it.action },
+          it.badge,
+          h('span', { class: 'bar-label' }, it.text),
+          h('span', { class: 'small', style: 'color:var(--md-primary)' }, 'Open')
+        )
+      )) : h('p', { class: 'muted small' }, 'All policies are current with no detected conflicts.')
+    );
+
+    const recentCard = h('div', { class: 'panel' },
+      h('div', { class: 'panel-head' },
+        h('div', {}, h('h3', {}, 'Recent Activity'), h('p', {}, 'Latest edits, decisions, sign offs, and imports.')),
+        h('button', { type: 'button', class: 'btn text sm', onclick: () => go('activity') }, 'Full Log')
+      ),
+      (STATE.activity || []).length ? h('div', { class: 'bar-list' }, STATE.activity.slice(0, 6).map(a =>
+        h('div', { style: 'display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--md-outline-variant)' },
+          h('div', {},
+            h('span', { class: 'pill neutral', style: 'margin-right:8px' }, a.kind),
+            h('strong', {}, a.by + ': '),
+            h('span', { class: 'small' }, a.text)
+          ),
+          h('span', { class: 'small muted', style: 'white-space:nowrap' }, niceDate(a.at))
+        )
+      )) : h('p', { class: 'muted small' }, 'No recorded activity yet.')
+    );
+
+    root.replaceChildren(
+      head,
+      kpis,
+      h('div', { class: 'grid-2' }, healthCard, stageCard),
+      revsCard,
+      h('div', { class: 'grid-2' }, attentionCard, recentCard)
+    );
+  }
+
+  function kpiTile(val, lbl, why, tone, onclick) {
+    return h('button', {
+      type: 'button',
+      class: 'kpi clickable' + (tone ? ' ' + tone : ''),
+      onclick
+    },
+      h('span', { class: 'val' }, val),
+      h('span', { class: 'lbl' }, lbl),
+      why ? h('span', { class: 'why' }, why) : null
+    );
+  }
+
+  /* ================================================================
+     2. ALL POLICIES REGISTER
+     ================================================================ */
+  function renderRegister() {
+    const root = $('register');
+    const f = UI.regFilter;
+    const all = STATE.policies || [];
+    const areas = [...new Set([...(STATE.institution.areas || []), ...all.map(p => p.area)])].sort();
+
+    const filtered = all.filter(p => {
+      if (f.q) {
+        const hay = (p.number + ' ' + p.title + ' ' + p.owner + ' ' + p.area).toLowerCase();
+        if (!hay.includes(f.q.toLowerCase())) return false;
+      }
+      if (f.area && p.area !== f.area) return false;
+      if (f.status && p.status !== f.status) return false;
+      if (f.stage && p.stage !== f.stage) return false;
+      if (f.due) {
+        const rv = policyReviewStatus(p);
+        if (rv.state !== f.due) return false;
+      }
+      return true;
+    });
+
+    const head = h('div', { class: 'view-head' },
+      h('div', { class: 'text' },
+        h('h2', {}, 'All Policies'),
+        h('p', { class: 'muted' }, 'Complete policy, standard, and procedure register for ' + STATE.institution.name + '. Click any policy to view versions, history, metadata, or start a tracked revision.')
+      ),
+      h('div', { class: 'actions' },
+        h('button', { type: 'button', class: 'btn outlined', onclick: () => exportRegisterCsv(filtered) }, 'Export CSV'),
+        canEdit() ? h('button', { type: 'button', class: 'btn filled', onclick: () => openNewPolicyModal() }, '+ Add Policy') : null
+      )
+    );
+
+    const searchIn = h('input', {
+      type: 'search',
+      placeholder: 'Filter by title, number, owner, or area',
+      value: f.q,
+      oninput: e => { f.q = e.target.value; renderRegister(); }
+    });
+
+    const controls = h('div', { class: 'panel' },
+      h('div', { class: 'controls' },
+        h('div', { class: 'field grow' }, h('label', {}, 'Search Register'), searchIn),
+        h('div', { class: 'field' },
+          h('label', {}, 'Area'),
+          h('select', { onchange: e => { f.area = e.target.value; renderRegister(); } },
+            h('option', { value: '' }, 'All Areas'),
+            areas.map(a => h('option', { value: a, selected: f.area === a }, a))
+          )
+        ),
+        h('div', { class: 'field' },
+          h('label', {}, 'Status'),
+          h('select', { onchange: e => { f.status = e.target.value; renderRegister(); } },
+            h('option', { value: '' }, 'All Statuses'),
+            h('option', { value: 'Published', selected: f.status === 'Published' }, 'Published'),
+            h('option', { value: 'Withdrawn', selected: f.status === 'Withdrawn' }, 'Withdrawn / Retired')
+          )
+        ),
+        h('div', { class: 'field' },
+          h('label', {}, 'Lifecycle Stage'),
+          h('select', { onchange: e => { f.stage = e.target.value; renderRegister(); } },
+            h('option', { value: '' }, 'All Stages'),
+            STAGES.map(([k, l]) => h('option', { value: k, selected: f.stage === k }, l))
+          )
+        ),
+        h('div', { class: 'field' },
+          h('label', {}, 'Review State'),
+          h('select', { onchange: e => { f.due = e.target.value; renderRegister(); } },
+            h('option', { value: '' }, 'Any Review State'),
+            h('option', { value: 'ok', selected: f.due === 'ok' }, 'Current'),
+            h('option', { value: 'soon', selected: f.due === 'soon' }, 'Due in 90 Days'),
+            h('option', { value: 'over', selected: f.due === 'over' }, 'Overdue')
+          )
+        ),
+        (f.q || f.area || f.status || f.stage || f.due) ? h('button', {
+          type: 'button', class: 'btn text',
+          onclick: () => { UI.regFilter = { q: '', area: '', status: '', stage: '', due: '' }; renderRegister(); }
+        }, 'Clear Filters') : null
+      ),
+      h('div', { class: 'small muted' }, 'Showing ' + filtered.length + ' of ' + all.length + ' policies')
+    );
+
+    const table = h('div', { class: 'table-wrapper', tabindex: '0', role: 'region', 'aria-label': 'Policy Register' },
+      h('table', {},
+        h('thead', {}, h('tr', {},
+          h('th', {}, 'Number'),
+          h('th', {}, 'Policy Title'),
+          h('th', {}, 'Area'),
+          h('th', {}, 'Owner'),
+          h('th', {}, 'Status'),
+          h('th', {}, 'Last Revised'),
+          h('th', {}, 'Review Due'),
+          h('th', {}, 'Stage')
+        )),
+        h('tbody', {}, filtered.length ? filtered.map(p => {
+          const rv = policyReviewStatus(p);
+          return h('tr', { class: 'clickable', onclick: () => go('policy', p.id) },
+            h('td', { class: 'mono' }, p.number || 'N/A'),
+            h('td', {}, h('strong', {}, p.title)),
+            h('td', {}, p.area),
+            h('td', {}, p.owner),
+            h('td', {}, h('span', { class: 'pill ' + (p.status === 'Withdrawn' ? 'neutral' : 'ok') }, p.status === 'Withdrawn' ? 'Retired' : 'Active')),
+            h('td', {}, niceDate(p.revised || p.issued)),
+            h('td', {}, pillForDue(rv)),
+            h('td', {}, pillForStage(p.stage))
+          );
+        }) : h('tr', {}, h('td', { colspan: '8', class: 'muted', style: 'text-align:center;padding:24px' }, 'No policies match the current filters.')))
+      )
+    );
+
+    root.replaceChildren(head, controls, table);
+    if (f.q) { searchIn.focus(); searchIn.setSelectionRange(f.q.length, f.q.length); }
+  }
+
+  /* ================================================================
+     3. POLICY DETAIL VIEW
+     ================================================================ */
+  function renderPolicyDetail() {
+    const root = $('policy');
+    const p = policyById(UI.id);
+    if (!p) {
+      root.replaceChildren(h('div', { class: 'panel' }, h('h3', {}, 'Policy not found'), h('button', { type: 'button', class: 'btn filled', onclick: () => go('register') }, 'Back to All Policies')));
+      return;
+    }
+    const rv = policyReviewStatus(p);
+    const revs = (STATE.revisions || []).filter(r => r.policyId === p.id);
+    const align = E.analyzePolicyAlignment(p, STATE.authorities);
+
+    const head = h('div', { class: 'view-head' },
+      h('div', { class: 'text' },
+        h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' },
+          h('button', { type: 'button', class: 'btn text sm', onclick: () => go('register') }, 'All Policies'),
+          h('span', { class: 'pill neutral mono' }, p.number),
+          pillForStage(p.stage),
+          pillForDue(rv)
+        ),
+        h('h2', {}, p.title),
+        h('p', { class: 'muted' }, p.area + ' | Owner: ' + p.owner + ' | Review Cycle: ' + (p.cycleMonths || 24) + ' months')
+      ),
+      h('div', { class: 'actions' },
+        h('button', { type: 'button', class: 'btn outlined', onclick: () => go('alignmentdetail', p.id) }, STATE.institution.authorityShort + ' Alignment (' + align.conflicts + ' conflicts)'),
+        canEdit() ? h('button', { type: 'button', class: 'btn filled', onclick: () => startRevisionForPolicy(p) }, 'Start Revision') : null,
+        h('button', { type: 'button', class: 'btn tonal', onclick: () => window.print() }, 'Print / PDF')
+      )
+    );
+
+    // Document Text Sheet
+    const docSheet = h('div', { class: 'doc-sheet' },
+      h('dl', { class: 'doc-meta-grid' },
+        h('div', {}, h('dt', {}, 'Policy Number'), h('dd', {}, p.number || 'Not set')),
+        h('div', {}, h('dt', {}, 'Area'), h('dd', {}, p.area)),
+        h('div', {}, h('dt', {}, 'Responsible Owner'), h('dd', {}, p.owner)),
+        h('div', {}, h('dt', {}, 'Issued'), h('dd', {}, niceDate(p.issued))),
+        h('div', {}, h('dt', {}, 'Last Revised'), h('dd', {}, niceDate(p.revised))),
+        h('div', {}, h('dt', {}, 'Last Reviewed'), h('dd', {}, niceDate(p.reviewed)))
+      ),
+      ...(p.paragraphs || []).map(para =>
+        h('div', { class: 'para-block' },
+          h('div', { class: 'para-heading' }, para.heading),
+          h('div', { class: 'para-body' }, para.text)
+        )
+      )
+    );
+
+    // Manage Sidebar
+    const ownerIn = h('input', { value: p.owner || '' });
+    const areaIn = h('select', {}, (STATE.institution.areas || []).concat([p.area]).filter((v, i, a) => a.indexOf(v) === i).map(a => h('option', { value: a, selected: p.area === a }, a)));
+    const stageIn = h('select', {}, STAGES.map(([k, l]) => h('option', { value: k, selected: p.stage === k }, l)));
+    const cycleIn = h('input', { type: 'number', min: '6', max: '120', value: p.cycleMonths || 24 });
+    const revDateIn = h('input', { type: 'date', value: p.reviewed || '' });
+
+    const manageCard = h('div', { class: 'panel' },
+      h('h3', {}, 'Manage Metadata'),
+      h('div', { class: 'field full' }, h('label', {}, 'Policy Owner'), ownerIn),
+      h('div', { class: 'field full' }, h('label', {}, 'Area'), areaIn),
+      h('div', { class: 'field full' }, h('label', {}, 'Lifecycle Stage'), stageIn),
+      h('div', { class: 'grid-2', style: 'gap:10px' },
+        h('div', { class: 'field' }, h('label', {}, 'Cycle (Months)'), cycleIn),
+        h('div', { class: 'field' }, h('label', {}, 'Last Reviewed'), revDateIn)
+      ),
+      canEdit() ? h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
+        h('button', {
+          type: 'button', class: 'btn filled sm',
+          onclick: () => {
+            p.owner = ownerIn.value.trim() || p.owner;
+            p.area = areaIn.value;
+            p.stage = stageIn.value;
+            p.status = p.stage === 'retired' ? 'Withdrawn' : 'Published';
+            p.cycleMonths = parseInt(cycleIn.value, 10) || 24;
+            p.reviewed = revDateIn.value;
+            saveState('Updated metadata for ' + p.number + ' ' + p.title, 'Policy');
+            toast('Saved policy metadata');
+            renderPolicyDetail();
+          }
+        }, 'Save Metadata'),
+        h('button', {
+          type: 'button', class: 'btn outlined sm',
+          onclick: () => {
+            p.reviewed = todayIso();
+            saveState('Marked ' + p.number + ' ' + p.title + ' reviewed today', 'Review');
+            toast('Marked reviewed today');
+            renderPolicyDetail();
+          }
+        }, 'Mark Reviewed Today')
+      ) : h('p', { class: 'small muted' }, 'Switch to an editor role to update metadata.')
+    );
+
+    const revsCard = h('div', { class: 'panel' },
+      h('div', { class: 'panel-head' },
+        h('h3', {}, 'Revisions (' + revs.length + ')'),
+        canEdit() ? h('button', { type: 'button', class: 'btn text sm', onclick: () => startRevisionForPolicy(p) }, '+ New') : null
+      ),
+      revs.length ? revs.map(r =>
+        h('div', { class: 'change-card', style: 'cursor:pointer', onclick: () => go('draft', r.id) },
+          h('div', { style: 'display:flex;justify-content:space-between;gap:8px' },
+            h('strong', {}, r.title),
+            h('span', { class: 'pill info' }, r.status)
+          ),
+          h('span', { class: 'small muted' }, 'Due ' + niceDate(r.due) + ' | ' + (r.changes || []).filter(c => c.decision === 'pending').length + ' pending changes')
+        )
+      ) : h('p', { class: 'small muted' }, 'No revisions recorded for this policy.')
+    );
+
+    const verCard = h('div', { class: 'panel' },
+      h('div', { class: 'panel-head' }, h('h3', {}, 'Version History')),
+      (p.versions || []).length ? p.versions.map(v =>
+        h('div', { style: 'padding:6px 0;border-bottom:1px solid var(--md-outline-variant)' },
+          h('div', { style: 'display:flex;justify-content:space-between' }, h('strong', {}, v.label), h('span', { class: 'small muted' }, niceDate(v.date))),
+          h('div', { class: 'small muted' }, v.note || v.kind)
+        )
+      ) : h('p', { class: 'small muted' }, 'No version records.')
+    );
+
+    root.replaceChildren(
+      head,
+      h('div', { class: 'grid-asymmetric' }, docSheet, h('div', { style: 'display:flex;flex-direction:column;gap:16px' }, manageCard, revsCard, verCard))
+    );
+  }
+
+  /* ================================================================
+     4. ASK A QUESTION (OFFLINE + OPTIONAL GEMINI)
+     ================================================================ */
+  function renderAsk() {
+    const root = $('ask');
+    const hasKey = !!(SETTINGS.geminiApiKey && SETTINGS.geminiApiKey.trim());
+
+    const head = h('div', { class: 'view-head' },
+      h('div', { class: 'text' },
+        h('h2', {}, 'Ask a Question'),
+        h('p', { class: 'muted' }, 'Ask in plain language. Answers are grounded only in ' + STATE.institution.name + ' policies and ' + STATE.institution.authorityName + ', with clickable source citations.')
+      ),
+      h('div', { class: 'actions' },
+        h('span', { class: 'pill ' + (hasKey ? 'ok' : 'info') }, hasKey ? 'Gemini AI Connected' : 'Local Grounded Mode'),
+        h('button', { type: 'button', class: 'btn outlined sm', onclick: () => go('setup') }, hasKey ? 'AI Settings' : 'Add Gemini API Key')
+      )
+    );
+
+    const samples = STATE.presetId === 'higher_ed'
+      ? ['How quickly must critical server vulnerabilities be patched?', 'Can a budget manager approve their own reimbursement?', 'What is the rule for working remotely outside the state?']
+      : ['How often is cybersecurity awareness training required?', 'What is the competitive bidding threshold for purchases?', 'How many days do schools have to fulfill a FERPA record request?'];
+
+    const qInput = h('input', { type: 'text', placeholder: 'Ask a policy question in plain words...', autofocus: true });
+    const askBtn = h('button', { type: 'submit', class: 'btn filled' }, hasKey ? 'Ask Gemini' : 'Find Answer');
+
+    async function handleAsk(questionText) {
+      const q = String(questionText || '').trim();
+      if (!q) return;
+      UI.askThread.push({ role: 'user', text: q });
+      renderAsk();
+      try {
+        const res = hasKey
+          ? await E.askGemini(q, STATE, SETTINGS.geminiApiKey.trim())
+          : E.answerQuestionOffline(q, STATE);
+        UI.askThread.push({ role: 'assistant', text: res.answer, citations: res.citations, mode: res.mode });
+      } catch (err) {
+        const fallback = E.answerQuestionOffline(q, STATE);
+        UI.askThread.push({
+          role: 'assistant',
+          text: 'Gemini API request failed (' + err.message + '). Showing local grounded excerpts instead:\n\n' + fallback.answer,
+          citations: fallback.citations,
+          mode: 'local'
+        });
+      }
+      renderAsk();
+    }
+
+    const form = h('form', {
+      class: 'panel',
+      onsubmit: e => { e.preventDefault(); handleAsk(qInput.value); }
+    },
+      h('div', { class: 'controls' },
+        h('div', { class: 'field grow' }, h('label', {}, 'Your Question'), qInput),
+        askBtn,
+        UI.askThread.length ? h('button', { type: 'button', class: 'btn text', onclick: () => { UI.askThread = []; renderAsk(); } }, 'Clear Thread') : null
+      ),
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' },
+        h('span', { class: 'small muted' }, 'Try one:'),
+        samples.map(s => h('button', { type: 'button', class: 'cite-chip', onclick: () => handleAsk(s) }, s))
+      )
+    );
+
+    const thread = h('div', { class: 'chat-thread' }, UI.askThread.map(m => {
+      if (m.role === 'user') return h('div', { class: 'chat-msg user' }, m.text);
+      return h('div', { class: 'chat-msg assistant' },
+        h('div', { style: 'display:flex;justify-content:space-between;margin-bottom:6px' },
+          h('strong', {}, m.mode === 'gemini' ? 'Gemini Policy Assistant' : 'Policy Library Grounded Search'),
+          h('span', { class: 'pill neutral' }, m.mode === 'gemini' ? 'AI Synthesized' : 'Offline Excerpts')
+        ),
+        h('div', { style: 'white-space:pre-wrap;line-height:1.6' }, m.text),
+        (m.citations && m.citations.length) ? h('div', { class: 'citation-list' }, m.citations.map(c =>
+          h('button', {
+            type: 'button',
+            class: 'cite-chip',
+            onclick: () => c.kind === 'policy' ? go('policy', c.docId) : go('browse')
+          }, c.label)
+        )) : null
+      );
+    }));
+
+    root.replaceChildren(head, form, thread);
+  }
+
+  /* ================================================================
+     5. SEARCH TEXT
+     ================================================================ */
+  function renderSearch() {
+    const root = $('search');
+    const results = UI.searchQ ? E.searchCorpus(UI.searchQ, STATE) : [];
+
+    const qIn = h('input', {
+      type: 'search',
+      placeholder: 'Search full text across local policies and governing authority manuals...',
+      value: UI.searchQ,
+      oninput: e => { UI.searchQ = e.target.value; renderSearch(); }
+    });
+
+    root.replaceChildren(
+      h('div', { class: 'view-head' },
+        h('div', { class: 'text' },
+          h('h2', {}, 'Search Text'),
+          h('p', { class: 'muted' }, 'Full text search across every institutional policy and ' + STATE.institution.authorityName + '.')
+        )
+      ),
+      h('div', { class: 'panel' },
+        h('div', { class: 'field full' }, h('label', {}, 'Search Query'), qIn),
+        h('div', { class: 'small muted' }, UI.searchQ ? (results.length + ' matching sections found') : 'Enter keywords such as MFA, procurement, FERPA, telework, or background check.')
+      ),
+      h('div', { style: 'display:flex;flex-direction:column;gap:12px' }, results.map(r =>
+        h('div', { class: 'panel', style: 'cursor:pointer', onclick: () => r.kind === 'policy' ? go('policy', r.docId) : go('browse') },
+          h('div', { style: 'display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap' },
+            h('div', {},
+              h('span', { class: 'pill ' + (r.kind === 'policy' ? 'primary' : 'info'), style: 'margin-right:8px' }, r.kind === 'policy' ? 'Local Policy' : STATE.institution.authorityShort),
+              h('strong', {}, r.code + ': ' + r.title)
+            ),
+            h('span', { class: 'small muted' }, r.source + ' | ' + r.heading)
+          ),
+          h('p', { class: 'small', style: 'line-height:1.6' }, r.text)
+        )
+      ))
+    );
+    if (UI.searchQ) { qIn.focus(); qIn.setSelectionRange(UI.searchQ.length, UI.searchQ.length); }
+  }
+
+  /* ================================================================
+     6. BROWSE DOCUMENTS
+     ================================================================ */
+  function renderBrowse() {
+    const root = $('browse');
+    const auths = STATE.authorities || [];
+    const pols = STATE.policies || [];
+
+    root.replaceChildren(
+      h('div', { class: 'view-head' },
+        h('div', { class: 'text' },
+          h('h2', {}, 'Browse Documents'),
+          h('p', { class: 'muted' }, 'Every institutional policy and governing authority manual grouped by source.')
+        )
+      ),
+      h('div', { class: 'grid-2' },
+        h('div', { class: 'panel' },
+          h('h3', {}, STATE.institution.name + ' Policies (' + pols.length + ')'),
+          pols.length ? pols.map(p =>
+            h('div', { style: 'padding:10px 0;border-bottom:1px solid var(--md-outline-variant);cursor:pointer', onclick: () => go('policy', p.id) },
+              h('div', { style: 'display:flex;justify-content:space-between;gap:8px' },
+                h('strong', {}, p.number + ': ' + p.title),
+                h('span', { class: 'small muted' }, p.area)
+              ),
+              h('div', { class: 'small muted' }, (p.paragraphs || []).length + ' sections | Last revised ' + niceDate(p.revised || p.issued))
+            )
+          ) : h('p', { class: 'small muted' }, 'No institutional policies loaded yet.')
+        ),
+        h('div', { class: 'panel' },
+          h('h3', {}, STATE.institution.authorityName + ' (' + auths.length + ')'),
+          auths.length ? auths.map(a =>
+            h('details', { style: 'padding:10px 0;border-bottom:1px solid var(--md-outline-variant)' },
+              h('summary', { style: 'cursor:pointer;font-weight:600' }, a.code + ': ' + a.title + ' (' + (a.sections || []).length + ' sections)'),
+              h('div', { style: 'margin-top:10px;display:flex;flex-direction:column;gap:10px' },
+                h('div', { class: 'small muted' }, a.source + ' | Updated ' + niceDate(a.updated)),
+                (a.sections || []).map(sec =>
+                  h('div', { style: 'background:var(--md-surface-container-low);padding:10px 12px;border-radius:8px' },
+                    h('div', { style: 'font-weight:600;font-size:0.85rem;margin-bottom:4px' }, sec.heading),
+                    h('div', { class: 'small' }, sec.text)
+                  )
+                )
+              )
+            )
+          ) : h('p', { class: 'small muted' }, 'No governing authority manuals loaded. Add them in Institution Setup.')
+        )
+      )
+    );
+  }
+
+  /* ================================================================
+     7. WHAT CHANGED (REDLINE LOG)
+     ================================================================ */
+  function renderChanges() {
+    const root = $('changes');
+    const log = STATE.changeLog || [];
+
+    root.replaceChildren(
+      h('div', { class: 'view-head' },
+        h('div', { class: 'text' },
+          h('h2', {}, 'What Changed'),
+          h('p', { class: 'muted' }, 'Redline record of published policy updates and governing authority changes.')
+        )
+      ),
+      log.length ? h('div', { style: 'display:flex;flex-direction:column;gap:14px' }, log.map(item =>
+        h('div', { class: 'panel' },
+          h('div', { class: 'panel-head' },
+            h('div', {},
+              h('span', { class: 'pill ' + (item.kind === 'Authority Changed' ? 'warn' : 'ok'), style: 'margin-right:8px' }, item.kind),
+              h('strong', {}, item.title)
+            ),
+            h('span', { class: 'small muted' }, item.source + ' | ' + niceDate(item.date))
+          ),
+          h('div', { class: 'para-body small', html: E.renderRedlineHtml(item.oldText, item.newText) })
+        )
+      )) : h('div', { class: 'panel' }, h('p', { class: 'muted' }, 'No published change redlines recorded yet. Publishing a revision automatically logs its redline here.'))
+    );
+  }
+
+  /* ================================================================
+     8. AUTHORITY ALIGNMENT
+     ================================================================ */
+  function renderAlignment() {
+    const root = $('alignment');
+    const reports = allAlignmentReports();
+    const f = UI.alignFilter;
+    const filtered = reports.filter(x => {
+      if (f.q && !(x.policy.number + ' ' + x.policy.title + ' ' + x.report.closestAuth).toLowerCase().includes(f.q.toLowerCase())) return false;
+      if (f.verdict && x.report.verdict !== f.verdict) return false;
+      return true;
+    });
+
+    const conflicts = reports.filter(x => x.report.conflicts > 0).length;
+    const redundant = reports.filter(x => x.report.verdict === 'Redundant Candidate').length;
+    const diffs = reports.filter(x => x.report.verdict === 'Review Differences').length;
+    const aligned = reports.filter(x => x.report.verdict === 'Aligned').length;
+
+    root.replaceChildren(
+      h('div', { class: 'view-head' },
+        h('div', { class: 'text' },
+          h('h2', {}, STATE.institution.authorityShort + ' Alignment'),
+          h('p', { class: 'muted' }, 'Every active ' + STATE.institution.name + ' policy compared sentence by sentence against ' + STATE.institution.authorityName + '. Flags numeric or timeframe mismatches, must/may obligation conflicts, and redundant policies that can be retired.')
+        ),
+        h('div', { class: 'actions' },
+          h('button', { type: 'button', class: 'btn outlined', onclick: () => go('topicmatrix') }, 'Topic Matrix'),
+          h('button', { type: 'button', class: 'btn filled', onclick: () => go('bulkdecide') }, 'Decide Pending Changes')
+        )
+      ),
+      h('div', { class: 'kpis' },
+        kpiTile(conflicts, 'Policies with Conflicts', 'Numeric or modal mismatch', conflicts ? 'bad' : 'good', () => { f.verdict = 'Needs Revision (Conflict)'; renderAlignment(); }),
+        kpiTile(redundant, 'Redundant Candidates', 'May restate authority verbatim', redundant ? 'warn' : '', () => { f.verdict = 'Redundant Candidate'; renderAlignment(); }),
+        kpiTile(diffs, 'Review Differences', 'Similar topic, varied wording', '', () => { f.verdict = 'Review Differences'; renderAlignment(); }),
+        kpiTile(aligned, 'Aligned Policies', 'No conflicts detected', 'good', () => { f.verdict = 'Aligned'; renderAlignment(); })
+      ),
+      h('div', { class: 'panel' },
+        h('div', { class: 'controls' },
+          h('div', { class: 'field grow' },
+            h('label', {}, 'Search Policies'),
+            h('input', { type: 'search', value: f.q, placeholder: 'Filter by policy or authority code', oninput: e => { f.q = e.target.value; renderAlignment(); } })
+          ),
+          h('div', { class: 'field' },
+            h('label', {}, 'Verdict Filter'),
+            h('select', { onchange: e => { f.verdict = e.target.value; renderAlignment(); } },
+              h('option', { value: '' }, 'All Verdicts'),
+              ['Needs Revision (Conflict)', 'Redundant Candidate', 'Review Differences', 'Aligned', 'Local Only'].map(v =>
+                h('option', { value: v, selected: f.verdict === v }, v)
+              )
+            )
+          ),
+          (f.q || f.verdict) ? h('button', { type: 'button', class: 'btn text', onclick: () => { UI.alignFilter = { q: '', verdict: '' }; renderAlignment(); } }, 'Clear') : null
+        )
+      ),
+      h('div', { class: 'table-wrapper', tabindex: '0', role: 'region', 'aria-label': 'Authority Alignment Table' },
+        h('table', {},
+          h('thead', {}, h('tr', {},
+            h('th', {}, 'Policy'),
+            h('th', {}, 'Closest ' + STATE.institution.authorityShort + ' Text'),
+            h('th', {}, 'Matched'),
+            h('th', {}, 'Same'),
+            h('th', {}, 'Differs'),
+            h('th', {}, 'Conflicts'),
+            h('th', {}, 'Local Only'),
+            h('th', {}, 'Verdict')
+          )),
+          h('tbody', {}, filtered.map(({ policy: p, report: r }) =>
+            h('tr', { class: 'clickable', onclick: () => go('alignmentdetail', p.id) },
+              h('td', {}, h('strong', {}, p.number + ': ' + p.title), h('div', { class: 'small muted' }, p.area)),
+              h('td', { class: 'mono' }, r.closestAuth || 'None'),
+              h('td', {}, r.matchedPct + '%'),
+              h('td', {}, r.same),
+              h('td', {}, r.differs),
+              h('td', {}, r.conflicts ? h('span', { class: 'pill bad' }, r.conflicts) : '0'),
+              h('td', {}, r.localOnly),
+              h('td', {}, pillForVerdict(r.verdict))
+            )
+          ))
+        )
+      )
+    );
+  }
+
+  /* ================================================================
+     9. ALIGNMENT DRILLDOWN DETAIL
+     ================================================================ */
+  function renderAlignmentDetail() {
+    const root = $('alignmentdetail');
+    const p = policyById(UI.id);
+    if (!p) { go('alignment'); return; }
+    const report = E.analyzePolicyAlignment(p, STATE.authorities);
+    const hasKey = !!(SETTINGS.geminiApiKey && SETTINGS.geminiApiKey.trim());
+    const aiBox = h('div', { class: 'panel tinted', hidden: true });
+
+    root.replaceChildren(
+      h('div', { class: 'view-head' },
+        h('div', { class: 'text' },
+          h('div', { style: 'display:flex;gap:8px;align-items:center' },
+            h('button', { type: 'button', class: 'btn text sm', onclick: () => go('alignment') }, 'Back to Alignment'),
+            pillForVerdict(report.verdict)
+          ),
+          h('h2', {}, p.number + ': ' + p.title),
+          h('p', { class: 'muted' }, 'Sentence by sentence comparison against ' + STATE.institution.authorityName + '.')
+        ),
+        h('div', { class: 'actions' },
+          hasKey ? h('button', {
+            type: 'button', class: 'btn tonal',
+            onclick: async e => {
+              const btn = e.target;
+              btn.disabled = true;
+              btn.textContent = 'Analyzing...';
+              try {
+                const summary = await E.summarizeAlignmentGemini(p, report, STATE, SETTINGS.geminiApiKey.trim());
+                aiBox.hidden = false;
+                aiBox.replaceChildren(h('h3', {}, 'Gemini Alignment Recommendation'), h('div', { style: 'white-space:pre-wrap;line-height:1.6' }, summary));
+              } catch (err) {
+                toast('Gemini error: ' + err.message);
+              } finally {
+                btn.disabled = false;
+                btn.textContent = 'Gemini AI Summary';
+              }
+            }
+          }, 'Gemini AI Summary') : null,
+          canEdit() ? h('button', { type: 'button', class: 'btn filled', onclick: () => startRevisionForPolicy(p) }, 'Start Revision to Fix') : null
+        )
+      ),
+      aiBox,
+      h('div', { class: 'table-wrapper auto-height', tabindex: '0', role: 'region', 'aria-label': 'Sentence Comparison' },
+        h('table', {},
+          h('thead', {}, h('tr', {},
+            h('th', {}, 'Finding'),
+            h('th', {}, STATE.institution.name + ' Says'),
+            h('th', {}, STATE.institution.authorityShort + ' Says'),
+            h('th', {}, 'Analysis')
+          )),
+          h('tbody', {}, report.findings.map(f =>
+            h('tr', {},
+              h('td', {}, h('span', {
+                class: 'pill ' + (f.status === 'Possible Conflict' ? 'bad' : f.status === 'Same' ? 'ok' : f.status === 'Differs' ? 'info' : 'neutral')
+              }, f.status)),
+              h('td', {}, f.policySentence),
+              h('td', {}, f.authoritySentence ? h('div', {}, h('div', { class: 'mono small', style: 'margin-bottom:4px;color:var(--md-primary)' }, f.authorityCode), f.authoritySentence) : h('span', { class: 'muted small' }, 'No matching authority sentence')),
+              h('td', { class: 'small muted' }, f.reason)
+            )
+          ))
+        )
+      )
+    );
+  }
+
+  /* ================================================================
+     10. TOPIC MATRIX & COMPLIANCE REVIEW
+     ================================================================ */
+  function renderTopicMatrix() {
+    const root = $('topicmatrix');
+    const items = STATE.topicMatrix || [];
+
+    root.replaceChildren(
+      h('div', { class: 'view-head' },
+        h('div', { class: 'text' },
+          h('h2', {}, 'Topic Matrix & Compliance Review'),
+          h('p', { class: 'muted' }, 'Confirm whether each local policy is redundant of ' + STATE.institution.authorityShort + ', track whether a local policy is required, and assign updates with due dates.')
+        ),
+        h('div', { class: 'actions' },
+          canEdit() ? h('button', { type: 'button', class: 'btn filled', onclick: () => openAddTopicModal() }, '+ Add Topic Row') : null
+        )
+      ),
+      h('div', { class: 'table-wrapper auto-height', tabindex: '0', role: 'region', 'aria-label': 'Topic Matrix' },
+        h('table', {},
+          h('thead', {}, h('tr', {},
+            h('th', {}, 'Topic'),
+            h('th', {}, STATE.institution.authorityShort + ' Requirement'),
+            h('th', {}, 'Local Policy'),
+            h('th', {}, 'Redundant?'),
+            h('th', {}, 'Needs Update?'),
+            h('th', {}, 'Assigned To'),
+            h('th', {}, 'Due'),
+            h('th', {}, 'Status')
+          )),
+          h('tbody', {}, items.length ? items.map(it => {
+            const p = policyById(it.policyId);
+            return h('tr', {},
+              h('td', {}, h('strong', {}, it.topic)),
+              h('td', { class: 'small' }, it.authoritySummary),
+              h('td', {}, p ? h('a', { href: '#policy/' + p.id, onclick: e => { e.preventDefault(); go('policy', p.id); } }, p.number + ': ' + p.title) : 'Gap (No Policy)'),
+              h('td', {}, it.redundant),
+              h('td', {}, it.needsUpdate),
+              h('td', {}, it.assignedTo),
+              h('td', {}, niceDate(it.due)),
+              h('td', {},
+                canEdit() ? h('select', {
+                  style: 'height:32px;border:1px solid var(--md-outline-variant);border-radius:6px;padding:0 8px',
+                  onchange: e => {
+                    it.status = e.target.value;
+                    saveState('Updated topic "' + it.topic + '" status to ' + it.status, 'Compliance');
+                    toast('Updated topic status');
+                  }
+                }, ['Not Started', 'In Review', 'In Progress', 'Ready for Board', 'Complete'].map(s =>
+                  h('option', { value: s, selected: it.status === s }, s)
+                )) : h('span', { class: 'pill info' }, it.status)
+              )
+            );
+          }) : h('tr', {}, h('td', { colspan: '8', class: 'muted', style: 'text-align:center;padding:24px' }, 'No topic matrix entries yet.')))
+        )
+      )
+    );
+  }
+
+  /* ================================================================
+     11. BULK DECIDE PENDING CHANGES
+     ================================================================ */
+  function renderBulkDecide() {
+    const root = $('bulkdecide');
+    const queue = [];
+    for (const r of (STATE.revisions || [])) {
+      if (['Published', 'Withdrawn'].includes(r.status)) continue;
+      const p = policyById(r.policyId);
+      for (const c of (r.changes || [])) {
+        if (c.decision === 'pending') queue.push({ rev: r, policy: p, change: c });
+      }
+    }
+
+    function decide(rev, change, decision, customText) {
+      change.decision = decision;
+      change.decidedBy = activeUser().name;
+      change.decidedAt = new Date().toISOString();
+      const para = (rev.paragraphs || []).find(x => x.id === change.paraId);
+      if (para) {
+        if (decision === 'accepted') para.text = customText || change.newText;
+        if (decision === 'rejected') para.text = change.oldText;
+      }
+      if (customText) change.newText = customText;
+      rev.updated = new Date().toISOString();
+      saveState(decision.toUpperCase() + ' edit on ' + (policyById(rev.policyId)?.number || rev.title), 'Decision');
+      renderBulkDecide();
+      toast('Marked change as ' + decision);
+    }
+
+    root.replaceChildren(
+      h('div', { class: 'view-head' },
+        h('div', { class: 'text' },
+          h('h2', {}, 'Decide Pending Changes'),
+          h('p', { class: 'muted' }, 'Review every pending suggested edit across active revisions in one place without bottlenecks. Accept, reject, or reword each change with full audit logging.')
+        ),
+        h('div', { class: 'actions' },
+          (canEdit() && queue.length) ? h('button', {
+            type: 'button', class: 'btn good',
+            onclick: () => {
+              queue.forEach(({ rev, change }) => {
+                change.decision = 'accepted';
+                change.decidedBy = activeUser().name;
+                change.decidedAt = new Date().toISOString();
+                const para = (rev.paragraphs || []).find(x => x.id === change.paraId);
+                if (para) para.text = change.newText;
+              });
+              saveState('Batch accepted ' + queue.length + ' pending policy changes', 'Decision');
+              toast('Accepted all ' + queue.length + ' pending changes');
+              renderBulkDecide();
+            }
+          }, 'Accept All (' + queue.length + ')') : null
+        )
+      ),
+      queue.length ? h('div', { style: 'display:flex;flex-direction:column;gap:14px' }, queue.map(({ rev, policy: p, change: c }) =>
+        h('div', { class: 'panel' },
+          h('div', { class: 'panel-head' },
+            h('div', {},
+              h('span', { class: 'pill warn', style: 'margin-right:8px' }, c.category),
+              h('strong', {}, p ? (p.number + ': ' + p.title) : rev.title),
+              h('span', { class: 'small muted', style: 'margin-left:8px' }, 'Proposed by ' + c.author)
+            ),
+            h('button', { type: 'button', class: 'btn text sm', onclick: () => go('draft', rev.id) }, 'Open Full Revision')
+          ),
+          c.rationale ? h('p', { class: 'small muted' }, 'Rationale: ' + c.rationale) : null,
+          h('div', { class: 'para-body', style: 'background:var(--md-surface-container-low);padding:12px;border-radius:8px', html: E.renderRedlineHtml(c.oldText, c.newText) }),
+          canEdit() ? h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
+            h('button', { type: 'button', class: 'btn good sm', onclick: () => decide(rev, c, 'accepted') }, 'Accept'),
+            h('button', { type: 'button', class: 'btn danger sm', onclick: () => decide(rev, c, 'rejected') }, 'Reject'),
+            h('button', {
+              type: 'button', class: 'btn outlined sm',
+              onclick: () => openRewordModal(c.newText, updated => decide(rev, c, 'accepted', updated))
+            }, 'Reword and Accept')
+          ) : null
+        )
+      )) : h('div', { class: 'panel' }, h('p', { class: 'muted' }, 'No pending changes waiting for decision across active revisions.'))
+    );
+  }
+
+  /* ================================================================
+     12. REVISIONS & REVIEW CYCLES
+     ================================================================ */
+  function renderDrafts() {
+    const root = $('drafts');
+    const f = UI.draftFilter;
+
+    const combined = [
+      ...(STATE.reviews || []).map(r => ({ kind: 'Review Cycle', id: r.id, name: r.name, by: r.requestedBy, due: r.due, status: r.status, updated: r.due, open: () => go('review', r.id) })),
+      ...(STATE.revisions || []).map(r => {
+        const p = policyById(r.policyId);
+        return { kind: 'Revision', id: r.id, name: (p ? p.number + ': ' : '') + r.title, by: r.requestedBy, due: r.due, status: r.status, updated: r.updated, open: () => go('draft', r.id) };
+      })
+    ].filter(item => {
+      if (!f.showClosed && ['Published', 'Withdrawn', 'Closed'].includes(item.status)) return false;
+      if (f.kind && item.kind !== f.kind) return false;
+      if (f.q && !(item.name + ' ' + item.by + ' ' + item.status).toLowerCase().includes(f.q.toLowerCase())) return false;
+      return true;
+    });
+
+    root.replaceChildren(
+      h('div', { class: 'view-head' },
+        h('div', { class: 'text' },
+          h('h2', {}, 'Revisions & Review Cycles'),
+          h('p', { class: 'muted' }, 'Review cycles coordinate multi policy audits across reviewers. Revisions open the full policy document with tracked changes, comments, sign offs, and clean PDF export.')
+        ),
+        h('div', { class: 'actions' },
+          canEdit() ? h('button', { type: 'button', class: 'btn outlined', onclick: () => openStartReviewModal() }, '+ Start Review Cycle') : null,
+          canEdit() ? h('button', { type: 'button', class: 'btn filled', onclick: () => openStartRevisionModal() }, '+ Start Revision') : null
+        )
+      ),
+      h('div', { class: 'panel' },
+        h('div', { class: 'controls' },
+          h('div', { class: 'field grow' },
+            h('label', {}, 'Filter Work'),
+            h('input', { type: 'search', value: f.q, placeholder: 'Search revisions or review cycles', oninput: e => { f.q = e.target.value; renderDrafts(); } })
+          ),
+          h('div', { class: 'field' },
+            h('label', {}, 'Kind'),
+            h('select', { onchange: e => { f.kind = e.target.value; renderDrafts(); } },
+              h('option', { value: '' }, 'All'),
+              h('option', { value: 'Revision', selected: f.kind === 'Revision' }, 'Revisions'),
+              h('option', { value: 'Review Cycle', selected: f.kind === 'Review Cycle' }, 'Review Cycles')
+            )
+          ),
+          h('label', { style: 'display:inline-flex;align-items:center;gap:8px;padding-bottom:10px;font-size:0.875rem' },
+            h('input', { type: 'checkbox', checked: f.showClosed, onchange: e => { f.showClosed = e.target.checked; renderDrafts(); } }),
+            'Show published and closed'
+          )
+        )
+      ),
+      h('div', { class: 'table-wrapper auto-height', tabindex: '0', role: 'region', 'aria-label': 'Revisions and Review Cycles' },
+        h('table', {},
+          h('thead', {}, h('tr', {},
+            h('th', {}, 'Name'),
+            h('th', {}, 'Kind'),
+            h('th', {}, 'Requested By'),
+            h('th', {}, 'Due'),
+            h('th', {}, 'Status'),
+            h('th', {}, 'Updated')
+          )),
+          h('tbody', {}, combined.length ? combined.map(it =>
+            h('tr', { class: 'clickable', onclick: it.open },
+              h('td', {}, h('strong', {}, it.name)),
+              h('td', {}, h('span', { class: 'pill ' + (it.kind === 'Revision' ? 'primary' : 'info') }, it.kind)),
+              h('td', {}, it.by),
+              h('td', {}, niceDate(it.due)),
+              h('td', {}, h('span', { class: 'pill ' + (it.status === 'Published' ? 'ok' : it.status === 'Withdrawn' ? 'neutral' : 'warn') }, it.status)),
+              h('td', {}, niceDate(it.updated))
+            )
+          ) : h('tr', {}, h('td', { colspan: '6', class: 'muted', style: 'text-align:center;padding:24px' }, 'No active revisions or review cycles.')))
+        )
+      )
+    );
+  }
+
+  /* ================================================================
+     13. TRACKED CHANGES REVISION EDITOR
+     ================================================================ */
+  function renderDraftEditor() {
+    const root = $('draft');
+    const rev = revisionById(UI.id);
+    if (!rev) { go('drafts'); return; }
+    const p = policyById(rev.policyId);
+    const categories = STATE.institution.changeCategories || ['General language'];
+    const pendingCount = (rev.changes || []).filter(c => c.decision === 'pending').length;
+
+    const head = h('div', { class: 'view-head' },
+      h('div', { class: 'text' },
+        h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' },
+          h('button', { type: 'button', class: 'btn text sm', onclick: () => go('drafts') }, 'All Revisions'),
+          h('span', { class: 'pill primary' }, rev.status),
+          p ? h('span', { class: 'pill neutral mono' }, p.number) : null
+        ),
+        h('h2', {}, rev.title),
+        h('p', { class: 'muted' }, (p ? p.title + ' | ' : '') + 'Requested by ' + rev.requestedBy + ' | Due ' + niceDate(rev.due))
+      ),
+      h('div', { class: 'actions no-print' },
+        h('button', {
+          type: 'button',
+          class: 'btn ' + (UI.draftMode === 'markup' ? 'tonal' : 'outlined') + ' sm',
+          onclick: () => { UI.draftMode = 'markup'; renderDraftEditor(); }
+        }, 'Markup View'),
+        h('button', {
+          type: 'button',
+          class: 'btn ' + (UI.draftMode === 'clean' ? 'tonal' : 'outlined') + ' sm',
+          onclick: () => { UI.draftMode = 'clean'; renderDraftEditor(); }
+        }, 'Clean Copy'),
+        h('button', { type: 'button', class: 'btn outlined sm', onclick: () => window.print() }, 'Print / PDF'),
+        (canEdit() && rev.status !== 'Published') ? h('button', {
+          type: 'button', class: 'btn filled sm',
+          onclick: () => publishRevision(rev)
+        }, 'Publish Revision') : null
+      )
+    );
+
+    // Document paragraphs
+    const docSheet = h('div', { class: 'doc-sheet' },
+      h('div', { style: 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px' },
+        h('h3', {}, p ? (p.number + ': ' + p.title) : rev.title),
+        canEdit() ? h('button', {
+          type: 'button', class: 'btn text sm no-print',
+          onclick: () => {
+            const newId = 'p' + ((rev.paragraphs || []).length + 1);
+            rev.paragraphs.push({ id: newId, heading: 'New Section', baseText: '', text: 'Enter new policy section text.' });
+            saveState('Added new section to revision "' + rev.title + '"', 'Revision');
+            renderDraftEditor();
+          }
+        }, '+ Add Section') : null
+      ),
+      ...(rev.paragraphs || []).map(para => {
+        const paraChanges = (rev.changes || []).filter(c => c.paraId === para.id);
+        const latestChange = paraChanges[paraChanges.length - 1];
+        const hasDiff = para.baseText !== para.text;
+        const paraCmts = (rev.comments || []).filter(c => c.paraId === para.id);
+
+        const bodyHtml = (UI.draftMode === 'markup' && hasDiff)
+          ? E.renderRedlineHtml(para.baseText, para.text)
+          : E.escapeHtml(para.text);
+
+        return h('div', { class: 'para-block' + (hasDiff ? ' has-change' : '') },
+          h('div', { class: 'para-head' },
+            h('span', { class: 'para-heading' }, para.heading),
+            h('div', { class: 'no-print', style: 'display:flex;gap:6px;align-items:center' },
+              latestChange ? h('span', { class: 'pill ' + (latestChange.decision === 'accepted' ? 'ok' : latestChange.decision === 'rejected' ? 'bad' : 'warn') }, latestChange.decision) : null,
+              canEdit() ? h('button', {
+                type: 'button', class: 'btn text sm',
+                onclick: () => openEditParagraphModal(rev, para, categories)
+              }, 'Edit') : null,
+              h('button', {
+                type: 'button', class: 'btn text sm',
+                onclick: () => openCommentModal(rev, para)
+              }, 'Comment' + (paraCmts.length ? ' (' + paraCmts.length + ')' : ''))
+            )
+          ),
+          h('div', { class: 'para-body', html: bodyHtml }),
+          paraCmts.length ? h('div', { style: 'margin-top:8px;display:flex;flex-direction:column;gap:6px' }, paraCmts.map(cm =>
+            h('div', { style: 'background:var(--md-surface-container-low);padding:8px 10px;border-radius:8px;font-size:0.82rem' },
+              h('div', { style: 'display:flex;justify-content:space-between;gap:8px' },
+                h('strong', {}, cm.author),
+                h('span', { class: 'pill ' + (cm.status === 'resolved' ? 'ok' : 'info') }, cm.status)
+              ),
+              h('p', { style: 'margin-top:4px' }, cm.text),
+              cm.reply ? h('p', { class: 'muted', style: 'margin-top:4px' }, 'Reply (' + cm.replyBy + '): ' + cm.reply) : null,
+              (canEdit() && cm.status !== 'resolved') ? h('button', {
+                type: 'button', class: 'btn text sm no-print', style: 'margin-top:4px',
+                onclick: () => {
+                  cm.status = 'resolved';
+                  saveState('Resolved comment on ' + rev.title, 'Comment');
+                  renderDraftEditor();
+                }
+              }, 'Resolve') : null
+            )
+          )) : null
+        );
+      })
+    );
+
+    // Sidebar: Workflow Status, Tracked Changes, Sign-offs
+    const statusSel = h('select', {
+      onchange: e => {
+        rev.status = e.target.value;
+        if (p && rev.status !== 'Published' && rev.status !== 'Withdrawn') {
+          const map = { 'Drafting': 'drafting', 'In Review': 'review', 'Final Review': 'final', 'In Approval': 'approval', 'Approved': 'approved' };
+          if (map[rev.status]) p.stage = map[rev.status];
+        }
+        rev.updated = new Date().toISOString();
+        saveState('Moved revision "' + rev.title + '" to ' + rev.status, 'Revision');
+        renderDraftEditor();
+      }
+    }, DRAFT_STATUSES.map(st => h('option', { value: st, selected: rev.status === st }, st)));
+
+    const filteredChanges = (rev.changes || []).filter(c => !UI.draftCategory || c.category === UI.draftCategory);
+    const changesPanel = h('div', { class: 'panel no-print' },
+      h('div', { class: 'panel-head' },
+        h('h3', {}, 'Tracked Changes (' + pendingCount + ' pending)'),
+        h('select', {
+          style: 'height:32px;border:1px solid var(--md-outline-variant);border-radius:6px;padding:0 8px;font-size:0.8rem',
+          onchange: e => { UI.draftCategory = e.target.value; renderDraftEditor(); }
+        },
+          h('option', { value: '' }, 'All Categories'),
+          categories.map(cat => h('option', { value: cat, selected: UI.draftCategory === cat }, cat))
+        )
+      ),
+      filteredChanges.length ? filteredChanges.map(c =>
+        h('div', { class: 'change-card ' + c.decision },
+          h('div', { style: 'display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap' },
+            h('span', { class: 'pill neutral' }, c.category),
+            h('span', { class: 'pill ' + (c.decision === 'accepted' ? 'ok' : c.decision === 'rejected' ? 'bad' : 'warn') }, c.decision)
+          ),
+          h('div', { class: 'small muted' }, 'By ' + c.author + (c.rationale ? ' | ' + c.rationale : '')),
+          (canEdit() && c.decision === 'pending') ? h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' },
+            h('button', {
+              type: 'button', class: 'btn good sm',
+              onclick: () => {
+                c.decision = 'accepted';
+                c.decidedBy = activeUser().name;
+                c.decidedAt = new Date().toISOString();
+                const para = rev.paragraphs.find(x => x.id === c.paraId);
+                if (para) para.text = c.newText;
+                saveState('Accepted tracked change on "' + rev.title + '"', 'Decision');
+                renderDraftEditor();
+              }
+            }, 'Accept'),
+            h('button', {
+              type: 'button', class: 'btn danger sm',
+              onclick: () => {
+                c.decision = 'rejected';
+                c.decidedBy = activeUser().name;
+                c.decidedAt = new Date().toISOString();
+                const para = rev.paragraphs.find(x => x.id === c.paraId);
+                if (para) para.text = c.oldText;
+                saveState('Rejected tracked change on "' + rev.title + '"', 'Decision');
+                renderDraftEditor();
+              }
+            }, 'Reject')
+          ) : null
+        )
+      ) : h('p', { class: 'small muted' }, 'No tracked changes in this category.')
+    );
+
+    const signoffsPanel = h('div', { class: 'panel no-print' },
+      h('h3', {}, 'Approval Sign Offs'),
+      h('p', { class: 'small muted' }, 'Configured for ' + STATE.institution.governingBody + '.'),
+      (STATE.institution.signoffs || []).map(step => {
+        const rec = (rev.signoffs || {})[step.key];
+        return h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--md-outline-variant)' },
+          h('div', {},
+            h('div', { style: 'font-weight:500;font-size:0.875rem' }, step.label),
+            rec ? h('div', { class: 'small muted' }, 'Recorded by ' + rec.by + ' on ' + niceDate(rec.date)) : h('div', { class: 'small muted' }, 'Pending')
+          ),
+          rec ? h('span', { class: 'pill ok' }, 'Signed') : (canEdit() ? h('button', {
+            type: 'button', class: 'btn outlined sm',
+            onclick: () => {
+              rev.signoffs = rev.signoffs || {};
+              rev.signoffs[step.key] = { by: activeUser().name, date: todayIso(), note: 'Approved in Policy Library.' };
+              rev.updated = new Date().toISOString();
+              saveState('Recorded sign off "' + step.label + '" on "' + rev.title + '"', 'Sign-off');
+              renderDraftEditor();
+              toast('Recorded sign off: ' + step.label);
+            }
+          }, 'Record') : h('span', { class: 'pill neutral' }, 'Pending'))
+        );
+      })
+    );
+
+    const statusPanel = h('div', { class: 'panel no-print' },
+      h('h3', {}, 'Revision Stage'),
+      canEdit() ? h('div', { class: 'field full' }, h('label', {}, 'Current Step'), statusSel) : h('p', {}, rev.status)
+    );
+
+    root.replaceChildren(
+      head,
+      h('div', { class: 'grid-asymmetric' }, docSheet, h('div', { style: 'display:flex;flex-direction:column;gap:16px' }, statusPanel, changesPanel, signoffsPanel))
+    );
+  }
+
+  function publishRevision(rev) {
+    const p = policyById(rev.policyId);
+    if (!p) return;
+    const oldJoined = (p.paragraphs || []).map(x => x.text).join('\n\n');
+    const newJoined = (rev.paragraphs || []).map(x => x.text).join('\n\n');
+
+    p.paragraphs = (rev.paragraphs || []).map(x => ({ id: x.id, heading: x.heading, text: x.text }));
+    p.revised = todayIso();
+    p.reviewed = todayIso();
+    p.status = 'Published';
+    p.stage = 'published';
+    p.versions = p.versions || [];
+    p.versions.unshift({
+      label: 'Published Revision (' + todayIso() + ')',
+      date: todayIso(),
+      kind: 'Published',
+      note: rev.title
+    });
+
+    rev.status = 'Published';
+    rev.updated = new Date().toISOString();
+
+    STATE.changeLog = STATE.changeLog || [];
+    STATE.changeLog.unshift({
+      id: 'cl-' + Date.now().toString(36),
+      date: todayIso(),
+      source: STATE.institution.name + ' Policy Library',
+      docId: p.id,
+      title: p.number + ': ' + p.title,
+      kind: 'Updated',
+      oldText: oldJoined,
+      newText: newJoined
+    });
+
+    saveState('Published revision "' + rev.title + '" to ' + p.number + ' ' + p.title, 'Published');
+    toast('Published revision and logged redline in What Changed');
+    go('policy', p.id);
+  }
+
+  /* ================================================================
+     14. REVIEW CYCLE DETAIL
+     ================================================================ */
+  function renderReviewDetail() {
+    const root = $('review');
+    const rc = reviewById(UI.id);
+    if (!rc) { go('drafts'); return; }
+
+    root.replaceChildren(
+      h('div', { class: 'view-head' },
+        h('div', { class: 'text' },
+          h('div', { style: 'display:flex;gap:8px;align-items:center' },
+            h('button', { type: 'button', class: 'btn text sm', onclick: () => go('drafts') }, 'Back to Revisions'),
+            h('span', { class: 'pill info' }, rc.type)
+          ),
+          h('h2', {}, rc.name),
+          h('p', { class: 'muted' }, 'Requested by ' + rc.requestedBy + ' | Due ' + niceDate(rc.due))
+        )
+      ),
+      h('div', { class: 'table-wrapper auto-height', tabindex: '0', role: 'region', 'aria-label': 'Review Cycle Items' },
+        h('table', {},
+          h('thead', {}, h('tr', {},
+            h('th', {}, 'Policy'),
+            h('th', {}, 'Reviewer'),
+            h('th', {}, 'Status'),
+            h('th', {}, 'Notes'),
+            h('th', {}, 'Action')
+          )),
+          h('tbody', {}, (rc.items || []).map(it => {
+            const p = policyById(it.policyId);
+            return h('tr', {},
+              h('td', {}, p ? h('a', { href: '#policy/' + p.id, onclick: e => { e.preventDefault(); go('policy', p.id); } }, p.number + ': ' + p.title) : it.policyId),
+              h('td', {}, it.reviewer),
+              h('td', {},
+                canEdit() ? h('select', {
+                  style: 'height:32px;border:1px solid var(--md-outline-variant);border-radius:6px;padding:0 8px',
+                  onchange: e => {
+                    it.status = e.target.value;
+                    saveState('Updated review status for ' + (p ? p.number : it.policyId) + ' to ' + it.status, 'Review');
+                    toast('Saved review status');
+                  }
+                }, ITEM_STATUSES.map(st => h('option', { value: st, selected: it.status === st }, st))) : h('span', { class: 'pill info' }, it.status)
+              ),
+              h('td', { class: 'small' }, it.notes),
+              h('td', {}, p && canEdit() ? h('button', { type: 'button', class: 'btn outlined sm', onclick: () => startRevisionForPolicy(p) }, 'Start Revision') : null)
+            );
+          }))
+        )
+      )
+    );
+  }
+
+  /* ================================================================
+     15. INSTITUTION SETUP, IMPORTER & SYNC
+     ================================================================ */
+  function renderSetup() {
+    const root = $('setup');
+    const inst = STATE.institution;
+
+    const nameIn = h('input', { value: inst.name });
+    const shortIn = h('input', { value: inst.shortName });
+    const typeIn = h('select', {}, ['K12 School District', 'Higher Education Institution', 'Charter School Network', 'Technical College', 'Public Agency'].map(t =>
+      h('option', { value: t, selected: inst.type === t }, t)
+    ));
+    const colorIn = h('input', { type: 'color', value: inst.accentColor || '#0B57D0', style: 'height:42px;padding:2px 6px' });
+    const govIn = h('input', { value: inst.governingBody });
+    const authNameIn = h('input', { value: inst.authorityName });
+    const authShortIn = h('input', { value: inst.authorityShort });
+    const cycleIn = h('input', { type: 'number', min: '6', max: '120', value: inst.defaultCycleMonths || 24 });
+    const signoffsIn = h('textarea', { rows: '4' }, (inst.signoffs || []).map(s => s.label).join('\n'));
+
+    const profileCard = h('div', { class: 'panel' },
+      h('div', { class: 'panel-head' },
+        h('div', {}, h('h3', {}, 'Institution Profile & Governance'), h('p', {}, 'Configure your university or school district identity, accent color, review cycle, and approval sign off chain.'))
+      ),
+      h('div', { class: 'grid-2', style: 'gap:12px' },
+        h('div', { class: 'field' }, h('label', {}, 'Institution Name'), nameIn),
+        h('div', { class: 'field' }, h('label', {}, 'Short Acronym'), shortIn),
+        h('div', { class: 'field' }, h('label', {}, 'Institution Type'), typeIn),
+        h('div', { class: 'field' }, h('label', {}, 'Primary Accent Color'), colorIn),
+        h('div', { class: 'field' }, h('label', {}, 'Governing Body (e.g., Board of Education or Cabinet)'), govIn),
+        h('div', { class: 'field' }, h('label', {}, 'Default Review Cycle (Months)'), cycleIn),
+        h('div', { class: 'field' }, h('label', {}, 'Governing Authority Name'), authNameIn),
+        h('div', { class: 'field' }, h('label', {}, 'Authority Short Label'), authShortIn)
+      ),
+      h('div', { class: 'field full' }, h('label', {}, 'Approval Sign Off Steps (one per line)'), signoffsIn),
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
+        h('button', {
+          type: 'button', class: 'btn filled',
+          onclick: () => {
+            inst.name = nameIn.value.trim() || inst.name;
+            inst.shortName = shortIn.value.trim() || inst.shortName;
+            inst.type = typeIn.value;
+            inst.accentColor = colorIn.value;
+            inst.governingBody = govIn.value.trim() || inst.governingBody;
+            inst.authorityName = authNameIn.value.trim() || inst.authorityName;
+            inst.authorityShort = authShortIn.value.trim() || inst.authorityShort;
+            inst.defaultCycleMonths = parseInt(cycleIn.value, 10) || 24;
+            const steps = signoffsIn.value.split('\n').map(s => s.trim()).filter(Boolean);
+            if (steps.length) {
+              inst.signoffs = steps.map((label, idx) => ({ key: 'step_' + idx, label }));
+            }
+            saveState('Updated institution configuration for ' + inst.name, 'Setup');
+            applyBrand();
+            renderNav();
+            toast('Saved institution settings');
+          }
+        }, 'Save Institution Settings'),
+        h('button', { type: 'button', class: 'btn outlined', onclick: () => switchPreset('k12') }, 'Load K12 Demo'),
+        h('button', { type: 'button', class: 'btn outlined', onclick: () => switchPreset('higher_ed') }, 'Load Higher Ed Demo'),
+        h('button', { type: 'button', class: 'btn text', onclick: () => switchPreset('blank') }, 'Reset to Blank')
+      )
+    );
+
+    // Document Importer Card
+    const fileInput = h('input', { type: 'file', multiple: true, accept: '.txt,.md,.csv', hidden: true });
+    fileInput.addEventListener('change', async () => {
+      let importedCount = 0;
+      for (const file of fileInput.files) {
+        const text = await file.text();
+        if (file.name.toLowerCase().endsWith('.csv')) {
+          const rows = E.parseCsvRegister(text, inst.defaultCycleMonths);
+          STATE.policies.push(...rows);
+          importedCount += rows.length;
+        } else {
+          const pol = E.parseTextPolicy(file.name, text, inst.areas[0] || 'Administration', inst.defaultCycleMonths);
+          STATE.policies.push(pol);
+          importedCount++;
+        }
+      }
+      if (importedCount) {
+        saveState('Imported ' + importedCount + ' policy document(s) from local files', 'Import');
+        toast('Imported ' + importedCount + ' policy record(s)');
+        render();
+      }
+      fileInput.value = '';
+    });
+
+    const authFileInput = h('input', { type: 'file', multiple: true, accept: '.txt,.md', hidden: true });
+    authFileInput.addEventListener('change', async () => {
+      let count = 0;
+      for (const file of authFileInput.files) {
+        const text = await file.text();
+        const parsed = E.parseTextPolicy(file.name, text, inst.authorityShort, 24);
+        STATE.authorities.push({
+          id: 'auth-imp-' + Date.now().toString(36) + count,
+          source: inst.authorityName,
+          code: parsed.number,
+          title: parsed.title,
+          updated: todayIso(),
+          url: '',
+          sections: parsed.paragraphs.map(p => ({ heading: p.heading, text: p.text }))
+        });
+        count++;
+      }
+      if (count) {
+        saveState('Imported ' + count + ' governing authority manual(s)', 'Import');
+        toast('Imported ' + count + ' authority manual(s)');
+        render();
+      }
+      authFileInput.value = '';
+    });
+
+    const importCard = h('div', { class: 'panel' },
+      h('div', { class: 'panel-head' },
+        h('div', {}, h('h3', {}, 'Import Policies & Governing Authority Manuals'), h('p', {}, 'Upload TXT, Markdown, or CSV policy registers directly from your computer. Multi file selection is supported.'))
+      ),
+      h('div', { class: 'dropzone' },
+        h('strong', {}, 'Upload Institutional Policies (.txt, .md, .csv)'),
+        h('p', { class: 'small muted' }, 'Automatically extracts policy number, title, area, owner, dates, and sections.'),
+        h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center' },
+          h('button', { type: 'button', class: 'btn filled sm', onclick: () => fileInput.click() }, 'Choose Policy Files'),
+          h('button', { type: 'button', class: 'btn outlined sm', onclick: () => openNewPolicyModal() }, 'Paste Policy Text')
+        ),
+        fileInput
+      ),
+      h('div', { class: 'dropzone' },
+        h('strong', {}, 'Upload Governing Authority Manuals (.txt, .md)'),
+        h('p', { class: 'small muted' }, 'Add State DOE rules, Board of Regents manuals, or accreditation standards for sentence level alignment.'),
+        h('button', { type: 'button', class: 'btn tonal sm', onclick: () => authFileInput.click() }, 'Choose Authority Files'),
+        authFileInput
+      )
+    );
+
+    // AI & Sync Card
+    const keyIn = h('input', { type: 'password', value: SETTINGS.geminiApiKey || '', placeholder: 'AIza... (stored only in this browser)' });
+    const syncIn = h('input', { type: 'url', value: SETTINGS.syncUrl || '', placeholder: 'https://script.google.com/macros/s/.../exec' });
+    const backupIn = h('input', { type: 'file', accept: '.json', hidden: true });
+    backupIn.addEventListener('change', async () => {
+      const f = backupIn.files[0];
+      if (!f) return;
+      try {
+        const parsed = JSON.parse(await f.text());
+        if (!parsed.institution || !Array.isArray(parsed.policies)) throw new Error('Invalid policy library backup file.');
+        STATE = parsed;
+        saveState('Restored policy library from JSON backup', 'Setup');
+        applyBrand();
+        render();
+        toast('Restored backup: ' + STATE.institution.name);
+      } catch (err) {
+        toast('Restore failed: ' + err.message);
+      }
+      backupIn.value = '';
+    });
+
+    const aiSyncCard = h('div', { class: 'panel' },
+      h('h3', {}, 'Gemini AI, Shared Sync & Backup'),
+      h('div', { class: 'grid-2', style: 'gap:12px' },
+        h('div', { class: 'field' }, h('label', {}, 'Optional Gemini API Key (for Ask a Question & Alignment Summaries)'), keyIn),
+        h('div', { class: 'field' }, h('label', {}, 'Optional Google Sheets Apps Script / REST Sync URL'), syncIn)
+      ),
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
+        h('button', {
+          type: 'button', class: 'btn filled sm',
+          onclick: () => {
+            SETTINGS.geminiApiKey = keyIn.value.trim();
+            SETTINGS.syncUrl = syncIn.value.trim();
+            saveSettings();
+            toast('Saved browser AI and sync settings');
+          }
+        }, 'Save Connector Settings'),
+        h('button', {
+          type: 'button', class: 'btn outlined sm',
+          onclick: async () => {
+            if (!syncIn.value.trim()) { toast('Enter a Sync URL first'); return; }
+            try {
+              await E.pushRemoteSync(syncIn.value.trim(), STATE);
+              toast('Pushed state to remote sync endpoint');
+            } catch (err) { toast('Push failed: ' + err.message); }
+          }
+        }, 'Push to Remote'),
+        h('button', {
+          type: 'button', class: 'btn outlined sm',
+          onclick: async () => {
+            if (!syncIn.value.trim()) { toast('Enter a Sync URL first'); return; }
+            try {
+              const remote = await E.pullRemoteSync(syncIn.value.trim());
+              STATE = remote;
+              saveState();
+              render();
+              toast('Pulled latest state from remote');
+            } catch (err) { toast('Pull failed: ' + err.message); }
+          }
+        }, 'Pull from Remote'),
+        h('button', {
+          type: 'button', class: 'btn tonal sm',
+          onclick: () => {
+            downloadFile((inst.shortName || 'policy').toLowerCase() + '_library_backup_' + todayIso() + '.json', JSON.stringify(STATE, null, 2), 'application/json');
+            toast('Downloaded full JSON backup');
+          }
+        }, 'Download JSON Backup'),
+        h('button', { type: 'button', class: 'btn text sm', onclick: () => backupIn.click() }, 'Restore JSON Backup'),
+        backupIn
+      )
+    );
+
+    root.replaceChildren(
+      h('div', { class: 'view-head' },
+        h('div', { class: 'text' },
+          h('h2', {}, 'Institution Setup & Importer'),
+          h('p', { class: 'muted' }, 'Adapt this Policy Library for any K12 school district or university in minutes.')
+        )
+      ),
+      profileCard,
+      importCard,
+      aiSyncCard
+    );
+  }
+
+  /* ================================================================
+     16. ACCESS & ROLES
+     ================================================================ */
+  function renderAccess() {
+    const root = $('access');
+    const nameIn = h('input', { placeholder: 'Full name' });
+    const titleIn = h('input', { placeholder: 'Job title' });
+    const roleIn = h('select', {}, ROLES.map(r => h('option', { value: r }, r)));
+
+    root.replaceChildren(
+      h('div', { class: 'view-head' },
+        h('div', { class: 'text' },
+          h('h2', {}, 'Access & Roles'),
+          h('p', { class: 'muted' }, 'Manage who can edit policies, approve revisions, or view the library. Click "Act As" on any row to preview that role.')
+        )
+      ),
+      h('div', { class: 'table-wrapper auto-height', tabindex: '0', role: 'region', 'aria-label': 'People With Access' },
+        h('table', {},
+          h('thead', {}, h('tr', {}, h('th', {}, 'Person'), h('th', {}, 'Title'), h('th', {}, 'Role'), h('th', {}, 'Can Edit'), h('th', {}, 'Granted'), h('th', {}, 'Action'))),
+          h('tbody', {}, (STATE.users || []).map(u =>
+            h('tr', {},
+              h('td', {}, h('strong', {}, u.name), u.id === STATE.activeUserId ? h('span', { class: 'pill ok', style: 'margin-left:8px' }, 'Active') : null),
+              h('td', {}, u.title),
+              h('td', {}, u.role),
+              h('td', {}, u.canEdit ? 'Yes' : 'Read only'),
+              h('td', {}, niceDate(u.granted)),
+              h('td', {},
+                h('button', {
+                  type: 'button', class: 'btn outlined sm',
+                  onclick: () => {
+                    STATE.activeUserId = u.id;
+                    saveState();
+                    render();
+                    toast('Switched active user to ' + u.name + ' (' + u.role + ')');
+                  }
+                }, 'Act As')
+              )
+            )
+          ))
+        )
+      ),
+      canEdit() ? h('div', { class: 'panel' },
+        h('h3', {}, 'Give Someone Access'),
+        h('div', { class: 'controls' },
+          h('div', { class: 'field grow' }, h('label', {}, 'Name'), nameIn),
+          h('div', { class: 'field grow' }, h('label', {}, 'Title'), titleIn),
+          h('div', { class: 'field' }, h('label', {}, 'Role'), roleIn),
+          h('button', {
+            type: 'button', class: 'btn filled',
+            onclick: () => {
+              if (!nameIn.value.trim()) return;
+              const role = roleIn.value;
+              STATE.users.push({
+                id: 'u-' + Date.now().toString(36),
+                name: nameIn.value.trim(),
+                title: titleIn.value.trim() || role,
+                role,
+                canEdit: role !== 'Viewer',
+                granted: todayIso()
+              });
+              saveState('Granted ' + role + ' access to ' + nameIn.value.trim(), 'Access');
+              renderAccess();
+              toast('Added user');
+            }
+          }, 'Grant Access')
+        )
+      ) : null
+    );
+  }
+
+  /* ================================================================
+     17. ACTIVITY LOG
+     ================================================================ */
+  function renderActivity() {
+    const root = $('activity');
+    const f = UI.actFilter;
+    const list = (STATE.activity || []).filter(a => {
+      if (f.kind && a.kind !== f.kind) return false;
+      if (f.q && !(a.by + ' ' + a.text + ' ' + a.kind).toLowerCase().includes(f.q.toLowerCase())) return false;
+      return true;
+    });
+    const kinds = [...new Set((STATE.activity || []).map(a => a.kind))];
+
+    root.replaceChildren(
+      h('div', { class: 'view-head' },
+        h('div', { class: 'text' },
+          h('h2', {}, 'Activity Log'),
+          h('p', { class: 'muted' }, 'Complete audit trail of revisions, tracked edits, decisions, sign offs, comments, and imports.')
+        )
+      ),
+      h('div', { class: 'panel' },
+        h('div', { class: 'controls' },
+          h('div', { class: 'field grow' },
+            h('label', {}, 'Search Activity'),
+            h('input', { type: 'search', value: f.q, placeholder: 'Filter by person or description', oninput: e => { f.q = e.target.value; renderActivity(); } })
+          ),
+          h('div', { class: 'field' },
+            h('label', {}, 'Action Kind'),
+            h('select', { onchange: e => { f.kind = e.target.value; renderActivity(); } },
+              h('option', { value: '' }, 'All Kinds'),
+              kinds.map(k => h('option', { value: k, selected: f.kind === k }, k))
+            )
+          )
+        )
+      ),
+      h('div', { class: 'table-wrapper', tabindex: '0', role: 'region', 'aria-label': 'Activity Log' },
+        h('table', {},
+          h('thead', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'Person'), h('th', {}, 'Kind'), h('th', {}, 'Detail'))),
+          h('tbody', {}, list.map(a =>
+            h('tr', {},
+              h('td', { class: 'small', style: 'white-space:nowrap' }, niceDate(a.at)),
+              h('td', {}, h('strong', {}, a.by)),
+              h('td', {}, h('span', { class: 'pill neutral' }, a.kind)),
+              h('td', {}, a.text)
+            )
+          ))
+        )
+      )
+    );
+  }
+
+  /* ================================================================
+     18. HOW A POLICY MOVES & 19. DIRECTIONS
+     ================================================================ */
+  function renderLifecycle() {
+    const root = $('lifecycle');
+    const inst = STATE.institution;
+    const steps = [
+      ['1', 'Trigger or Scheduled Review', 'A scheduled review cycle date approaches, a ' + inst.authorityShort + ' rule changes, or a policy owner proposes a new policy.'],
+      ['2', 'Authority Alignment Check', 'Run sentence level comparison against ' + inst.authorityName + ' to spot conflicts, missing citations, or redundant local policies.'],
+      ['3', 'Drafting with Tracked Changes', 'Open a Revision and edit paragraph by paragraph. Word level redlines record every insertion, deletion, author, and category.'],
+      ['4', 'Peer & Legal Review', 'Named reviewers comment directly on paragraphs and propose refinements without emailing Word attachments back and forth.'],
+      ['5', 'Bulk or Line by Line Decisions', 'Leadership accepts, rejects, or rewords each change in the revision editor or the Bulk Decide queue with full audit history.'],
+      ['6', 'Final Clean Copy Verification', 'Switch to Clean Copy view to inspect the exact text that will be presented to ' + inst.governingBody + '.'],
+      ['7', 'Formal Governance Sign Offs', 'Record each institutional sign off (' + (inst.signoffs || []).map(s => s.label).join(', ') + ').'],
+      ['8', 'Publish & Next Review Cycle', 'Publishing updates the live policy register, bumps the version history, logs the redline in What Changed, and resets the review clock.']
+    ];
+
+    root.replaceChildren(
+      h('div', { class: 'view-head' },
+        h('div', { class: 'text' },
+          h('h2', {}, 'How a Policy Moves'),
+          h('p', { class: 'muted' }, 'Eight steps from draft to published policy and next scheduled review for ' + inst.name + '.')
+        )
+      ),
+      h('div', { class: 'lifecycle-grid' }, steps.map(([n, title, desc]) =>
+        h('div', { class: 'step-card' },
+          h('div', { class: 'step-num' }, n),
+          h('h3', {}, title),
+          h('p', { class: 'small muted' }, desc)
+        )
+      ))
+    );
+  }
+
+  function renderGuide() {
+    const root = $('guide');
+    const cards = [
+      ['Switching Between K12 and Higher Ed', 'Use the preset selector in the top bar to explore Oakhaven County School District (K12), Crestview State University (Higher Ed), or start blank for your own organization.'],
+      ['Importing Your Existing Policies', 'Open Setup & Import to upload .txt, .md, or .csv policy files in bulk, plus your State DOE, Board of Regents, or accreditation manuals.'],
+      ['Running Authority Alignment', 'Open the Alignment tab to see sentence by sentence matches, numeric or modal conflicts (such as 30 days vs 14 days, or may vs must), and redundant policy candidates.'],
+      ['Using Tracked Changes & Sign Offs', 'Open any policy and click Start Revision. Edit any section to generate inline redlines, collect paragraph comments, record formal sign offs, and publish directly to the live register.'],
+      ['Optional Gemini AI & Google Sheets Sync', 'Everything works offline in your browser by default. Add a Gemini API key in Setup for AI Q&A and alignment summaries, or connect the included Google Apps Script (apps-script/Code.gs) for shared team sync.']
+    ];
+    root.replaceChildren(
+      h('div', { class: 'view-head' },
+        h('div', { class: 'text' },
+          h('h2', {}, 'Directions'),
+          h('p', { class: 'muted' }, 'Quick guide to using and deploying the Open Policy Library.')
+        )
+      ),
+      h('div', { class: 'grid-2' }, cards.map(([title, body]) =>
+        h('div', { class: 'panel' }, h('h3', {}, title), h('p', { class: 'small muted', style: 'line-height:1.6' }, body))
+      ))
+    );
+  }
+
+  /* ================================================================
+     MODALS (New Policy, Edit Paragraph, Comment, Reword, Start Rev/Review)
+     ================================================================ */
+  function openNewPolicyModal() {
+    const numIn = h('input', { placeholder: 'e.g., IFBG or ITS-0201', autofocus: true });
+    const titleIn = h('input', { placeholder: 'Policy title' });
+    const areaIn = h('select', {}, (STATE.institution.areas || ['Administration']).map(a => h('option', { value: a }, a)));
+    const ownerIn = h('input', { placeholder: 'Responsible office or role' });
+    const bodyIn = h('textarea', { rows: '6', placeholder: 'Paste policy text (separate sections with blank lines)...' });
+
+    const form = h('form', {
+      style: 'display:flex;flex-direction:column;gap:12px',
+      onsubmit: e => {
+        e.preventDefault();
+        if (!titleIn.value.trim()) return;
+        const parsed = E.parseTextPolicy(titleIn.value.trim() + '.txt', bodyIn.value, areaIn.value, STATE.institution.defaultCycleMonths);
+        parsed.number = numIn.value.trim() || parsed.number;
+        parsed.title = titleIn.value.trim();
+        parsed.area = areaIn.value;
+        parsed.owner = ownerIn.value.trim() || 'Policy Owner';
+        STATE.policies.unshift(parsed);
+        saveState('Added new policy ' + parsed.number + ': ' + parsed.title, 'Policy');
+        closeDialog();
+        go('policy', parsed.id);
+        toast('Added policy ' + parsed.number);
+      }
+    },
+      h('div', { class: 'grid-2', style: 'gap:10px' },
+        h('div', { class: 'field' }, h('label', {}, 'Policy Number'), numIn),
+        h('div', { class: 'field' }, h('label', {}, 'Area'), areaIn)
+      ),
+      h('div', { class: 'field full' }, h('label', {}, 'Title'), titleIn),
+      h('div', { class: 'field full' }, h('label', {}, 'Policy Owner'), ownerIn),
+      h('div', { class: 'field full' }, h('label', {}, 'Policy Text'), bodyIn),
+      h('div', { class: 'dlg-actions' },
+        h('button', { type: 'button', class: 'btn text', onclick: closeDialog }, 'Cancel'),
+        h('button', { type: 'submit', class: 'btn filled' }, 'Add Policy')
+      )
+    );
+    openDialog('Add Policy', form);
+  }
+
+  function startRevisionForPolicy(p) {
+    const rev = {
+      id: 'rev-' + Date.now().toString(36),
+      policyId: p.id,
+      title: p.title + ' (' + todayIso().slice(0, 4) + ' Revision)',
+      status: 'Drafting',
+      requestedBy: activeUser().name,
+      due: addMonths(todayIso(), 2),
+      updated: new Date().toISOString(),
+      trackChanges: true,
+      reviewers: [p.owner],
+      signoffs: {},
+      paragraphs: (p.paragraphs || []).map(x => ({ id: x.id, heading: x.heading, baseText: x.text, text: x.text })),
+      changes: [],
+      comments: []
+    };
+    p.stage = 'drafting';
+    STATE.revisions.unshift(rev);
+    saveState('Started revision for ' + p.number + ': ' + p.title, 'Revision');
+    go('draft', rev.id);
+    toast('Started new revision');
+  }
+
+  function openStartRevisionModal() {
+    const polSel = h('select', {}, (STATE.policies || []).map(p => h('option', { value: p.id }, p.number + ': ' + p.title)));
+    const titleIn = h('input', { placeholder: 'Revision name (e.g., 2026 Compliance Update)', autofocus: true });
+    const dueIn = h('input', { type: 'date', value: addMonths(todayIso(), 2) });
+
+    const form = h('form', {
+      style: 'display:flex;flex-direction:column;gap:12px',
+      onsubmit: e => {
+        e.preventDefault();
+        const p = policyById(polSel.value);
+        if (!p) { toast('Add a policy first'); return; }
+        const rev = {
+          id: 'rev-' + Date.now().toString(36),
+          policyId: p.id,
+          title: titleIn.value.trim() || (p.title + ' Revision'),
+          status: 'Drafting',
+          requestedBy: activeUser().name,
+          due: dueIn.value || addMonths(todayIso(), 2),
+          updated: new Date().toISOString(),
+          trackChanges: true,
+          reviewers: [p.owner],
+          signoffs: {},
+          paragraphs: (p.paragraphs || []).map(x => ({ id: x.id, heading: x.heading, baseText: x.text, text: x.text })),
+          changes: [],
+          comments: []
+        };
+        p.stage = 'drafting';
+        STATE.revisions.unshift(rev);
+        saveState('Started revision "' + rev.title + '"', 'Revision');
+        closeDialog();
+        go('draft', rev.id);
+      }
+    },
+      h('div', { class: 'field full' }, h('label', {}, 'Select Policy'), polSel),
+      h('div', { class: 'field full' }, h('label', {}, 'Revision Title'), titleIn),
+      h('div', { class: 'field full' }, h('label', {}, 'Target Due Date'), dueIn),
+      h('div', { class: 'dlg-actions' },
+        h('button', { type: 'button', class: 'btn text', onclick: closeDialog }, 'Cancel'),
+        h('button', { type: 'submit', class: 'btn filled' }, 'Create Revision')
+      )
+    );
+    openDialog('Start a Policy Revision', form);
+  }
+
+  function openStartReviewModal() {
+    const nameIn = h('input', { placeholder: 'e.g., 2027 Annual Policy Audit', autofocus: true });
+    const typeIn = h('select', {}, ['Annual Review', 'Compliance Review', STATE.institution.authorityShort + ' Alignment Review', 'Ad Hoc Review'].map(t => h('option', { value: t }, t)));
+    const dueIn = h('input', { type: 'date', value: addMonths(todayIso(), 3) });
+
+    const form = h('form', {
+      style: 'display:flex;flex-direction:column;gap:12px',
+      onsubmit: e => {
+        e.preventDefault();
+        if (!nameIn.value.trim()) return;
+        const rc = {
+          id: 'rc-' + Date.now().toString(36),
+          name: nameIn.value.trim(),
+          type: typeIn.value,
+          requestedBy: activeUser().name,
+          due: dueIn.value || addMonths(todayIso(), 3),
+          status: 'Active',
+          items: (STATE.policies || []).filter(p => p.status !== 'Withdrawn').slice(0, 6).map(p => ({
+            policyId: p.id, reviewer: p.owner, status: 'Not Started', notes: ''
+          }))
+        };
+        STATE.reviews.unshift(rc);
+        saveState('Started review cycle "' + rc.name + '"', 'Review');
+        closeDialog();
+        go('review', rc.id);
+      }
+    },
+      h('div', { class: 'field full' }, h('label', {}, 'Review Cycle Name'), nameIn),
+      h('div', { class: 'field full' }, h('label', {}, 'Review Type'), typeIn),
+      h('div', { class: 'field full' }, h('label', {}, 'Due Date'), dueIn),
+      h('div', { class: 'dlg-actions' },
+        h('button', { type: 'button', class: 'btn text', onclick: closeDialog }, 'Cancel'),
+        h('button', { type: 'submit', class: 'btn filled' }, 'Create Review Cycle')
+      )
+    );
+    openDialog('Start a Review Cycle', form);
+  }
+
+  function openEditParagraphModal(rev, para, categories) {
+    const headIn = h('input', { value: para.heading });
+    const textIn = h('textarea', { rows: '6', autofocus: true }, para.text);
+    const catIn = h('select', {}, categories.map(c => h('option', { value: c }, c)));
+    const whyIn = h('input', { placeholder: 'Brief rationale for this edit' });
+
+    const form = h('form', {
+      style: 'display:flex;flex-direction:column;gap:12px',
+      onsubmit: e => {
+        e.preventDefault();
+        const prev = para.text;
+        const next = textIn.value.trim();
+        para.heading = headIn.value.trim() || para.heading;
+        if (next !== prev) {
+          para.text = next;
+          rev.changes = rev.changes || [];
+          rev.changes.push({
+            id: 'chg-' + Date.now().toString(36),
+            paraId: para.id,
+            category: catIn.value,
+            author: activeUser().name,
+            at: new Date().toISOString(),
+            oldText: prev,
+            newText: next,
+            rationale: whyIn.value.trim(),
+            decision: 'pending',
+            decidedBy: '',
+            decidedAt: ''
+          });
+          rev.updated = new Date().toISOString();
+          saveState('Proposed tracked edit in "' + rev.title + '" (' + para.heading + ')', 'Edit');
+          toast('Saved tracked change');
+        }
+        closeDialog();
+        renderDraftEditor();
+      }
+    },
+      h('div', { class: 'field full' }, h('label', {}, 'Section Heading'), headIn),
+      h('div', { class: 'field full' }, h('label', {}, 'Section Text'), textIn),
+      h('div', { class: 'grid-2', style: 'gap:10px' },
+        h('div', { class: 'field' }, h('label', {}, 'Change Category'), catIn),
+        h('div', { class: 'field' }, h('label', {}, 'Rationale'), whyIn)
+      ),
+      h('div', { class: 'dlg-actions' },
+        h('button', { type: 'button', class: 'btn text', onclick: closeDialog }, 'Cancel'),
+        h('button', { type: 'submit', class: 'btn filled' }, 'Save Tracked Edit')
+      )
+    );
+    openDialog('Edit Section (Tracked Changes)', form);
+  }
+
+  function openCommentModal(rev, para) {
+    const cIn = h('textarea', { rows: '4', placeholder: 'Add a review comment or question...', autofocus: true });
+    const form = h('form', {
+      style: 'display:flex;flex-direction:column;gap:12px',
+      onsubmit: e => {
+        e.preventDefault();
+        if (!cIn.value.trim()) return;
+        rev.comments = rev.comments || [];
+        rev.comments.push({
+          id: 'cmt-' + Date.now().toString(36),
+          paraId: para.id,
+          author: activeUser().name,
+          at: new Date().toISOString(),
+          text: cIn.value.trim(),
+          status: 'open',
+          reply: '',
+          replyBy: ''
+        });
+        saveState('Commented on "' + rev.title + '" (' + para.heading + ')', 'Comment');
+        closeDialog();
+        renderDraftEditor();
+        toast('Added comment');
+      }
+    },
+      h('p', { class: 'small muted' }, 'Section: ' + para.heading),
+      h('div', { class: 'field full' }, h('label', {}, 'Comment'), cIn),
+      h('div', { class: 'dlg-actions' },
+        h('button', { type: 'button', class: 'btn text', onclick: closeDialog }, 'Cancel'),
+        h('button', { type: 'submit', class: 'btn filled' }, 'Post Comment')
+      )
+    );
+    openDialog('Add Paragraph Comment', form);
+  }
+
+  function openRewordModal(currentText, onSave) {
+    const tIn = h('textarea', { rows: '5', autofocus: true }, currentText);
+    const form = h('form', {
+      style: 'display:flex;flex-direction:column;gap:12px',
+      onsubmit: e => {
+        e.preventDefault();
+        closeDialog();
+        onSave(tIn.value.trim());
+      }
+    },
+      h('div', { class: 'field full' }, h('label', {}, 'Reworded Text'), tIn),
+      h('div', { class: 'dlg-actions' },
+        h('button', { type: 'button', class: 'btn text', onclick: closeDialog }, 'Cancel'),
+        h('button', { type: 'submit', class: 'btn filled' }, 'Save and Accept')
+      )
+    );
+    openDialog('Reword Suggested Change', form);
+  }
+
+  function openAddTopicModal() {
+    const topicIn = h('input', { placeholder: 'e.g., Records Retention', autofocus: true });
+    const authIn = h('input', { placeholder: 'Governing authority requirement summary' });
+    const polSel = h('select', {}, h('option', { value: '' }, 'Gap (No Local Policy)'), (STATE.policies || []).map(p => h('option', { value: p.id }, p.number + ': ' + p.title)));
+    const assignedIn = h('input', { placeholder: 'Assigned owner' });
+
+    const form = h('form', {
+      style: 'display:flex;flex-direction:column;gap:12px',
+      onsubmit: e => {
+        e.preventDefault();
+        if (!topicIn.value.trim()) return;
+        STATE.topicMatrix.push({
+          id: 'tm-' + Date.now().toString(36),
+          topic: topicIn.value.trim(),
+          authoritySummary: authIn.value.trim() || 'Review against governing manual.',
+          policyId: polSel.value,
+          redundant: 'No',
+          authorityRequiresLocal: 'Yes',
+          needsUpdate: 'Review',
+          assignedTo: assignedIn.value.trim() || activeUser().name,
+          due: addMonths(todayIso(), 2),
+          status: 'Not Started'
+        });
+        saveState('Added topic matrix row: ' + topicIn.value.trim(), 'Compliance');
+        closeDialog();
+        renderTopicMatrix();
+      }
+    },
+      h('div', { class: 'field full' }, h('label', {}, 'Topic'), topicIn),
+      h('div', { class: 'field full' }, h('label', {}, STATE.institution.authorityShort + ' Requirement'), authIn),
+      h('div', { class: 'field full' }, h('label', {}, 'Local Policy'), polSel),
+      h('div', { class: 'field full' }, h('label', {}, 'Assigned To'), assignedIn),
+      h('div', { class: 'dlg-actions' },
+        h('button', { type: 'button', class: 'btn text', onclick: closeDialog }, 'Cancel'),
+        h('button', { type: 'submit', class: 'btn filled' }, 'Add Topic')
+      )
+    );
+    openDialog('Add Topic Matrix Row', form);
+  }
+
+  /* ---------- Dialog Light Dismiss Fallback & Boot ---------- */
+  function setupDialogFallback() {
+    const dlg = $('app-dialog');
+    $('dlg-close-x').addEventListener('click', closeDialog);
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      const outside = e => {
+        const r = dlg.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      let pressedOutside = false;
+      dlg.addEventListener('pointerdown', e => { pressedOutside = outside(e); });
+      dlg.addEventListener('pointerup', e => { if (pressedOutside && outside(e)) closeDialog(); });
+    }
+  }
+
+  function parseHash() {
+    const raw = (location.hash || '#leadership').slice(1);
+    const parts = raw.split('/');
+    UI.view = parts[0] || 'leadership';
+    UI.id = parts[1] ? decodeURIComponent(parts[1]) : null;
+  }
+
+  function init() {
+    loadSettings();
+    STATE = loadState();
+    setupDialogFallback();
+
+    $('preset-switcher').addEventListener('change', e => switchPreset(e.target.value));
+    $('user-switcher-btn').addEventListener('click', () => go('access'));
+    window.addEventListener('hashchange', () => { parseHash(); render(); });
+
+    parseHash();
+    render();
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();

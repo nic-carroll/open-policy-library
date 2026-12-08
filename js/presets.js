@@ -1,0 +1,1191 @@
+/* Open Policy Library: Built in Institution Presets
+   Includes K12 School District (Oakhaven County School District),
+   Higher Education (Crestview State University), and Blank Starter. */
+
+window.POLICY_PRESETS = (function () {
+  function buildK12Preset() {
+    return {
+      schemaVersion: 1,
+      presetId: 'k12',
+      institution: {
+        name: 'Oakhaven County School District',
+        shortName: 'OCSD',
+        type: 'K12 School District',
+        accentColor: '#0B57D0',
+        governingBody: 'Board of Education',
+        authorityName: 'State Board of Education & DOE Rules',
+        authorityShort: 'State DOE',
+        defaultCycleMonths: 24,
+        publicPortalUrl: 'https://policies.oakhaven.k12.example',
+        areas: [
+          'Governance',
+          'Administration',
+          'Finance',
+          'Personnel',
+          'Instruction',
+          'Students',
+          'Technology & Cybersecurity',
+          'Facilities & Safety'
+        ],
+        signoffs: [
+          { key: 'owner', label: 'Policy owner reviewed' },
+          { key: 'legal', label: 'Board attorney reviewed' },
+          { key: 'first_reading', label: 'Board First Reading completed' },
+          { key: 'adopted', label: 'Board of Education adopted' }
+        ],
+        changeCategories: [
+          'Dates and citations',
+          'General language',
+          'State DOE alignment',
+          'Plain language and cleanup'
+        ]
+      },
+      authorities: [
+        {
+          id: 'sboe-it-101',
+          source: 'State DOE IT & Privacy Rule 160-4-8',
+          code: 'SBOE-IT-101',
+          title: 'Student Data Privacy and Cybersecurity',
+          updated: '2026-07-01',
+          url: 'https://doe.state.example/rules/160-4-8',
+          sections: [
+            {
+              heading: '1. Annual Cybersecurity Awareness Training',
+              text: 'Every local school district shall require all full time and part time employees with network access to complete cybersecurity awareness training at least once every 12 months. Training records must be retained for 3 years for state audit review.'
+            },
+            {
+              heading: '2. Multi Factor Authentication',
+              text: 'All district staff accounts accessing student information systems, financial systems, or email must use phishing resistant or app based multi factor authentication.'
+            },
+            {
+              heading: '3. Data Breach Notification',
+              text: 'Upon confirming unauthorized disclosure of student personally identifiable information, the Superintendent or designee shall notify the State Department of Education within 72 hours and affected families within 10 business days.'
+            }
+          ]
+        },
+        {
+          id: 'sboe-fin-310',
+          source: 'State Board Financial Management Manual',
+          code: 'SBOE-FIN-310',
+          title: 'District Procurement and Competitive Bidding',
+          updated: '2026-01-15',
+          url: 'https://doe.state.example/rules/fin-310',
+          sections: [
+            {
+              heading: '1. Competitive Sealed Bids',
+              text: 'Purchases of goods or services exceeding $50,000 in a single fiscal year must undergo a formal competitive sealed bid or request for proposals process approved by the Board of Education.'
+            },
+            {
+              heading: '2. Segregation of Duties',
+              text: 'At no time may the individual requesting a purchase also approve the final payment disbursement. All disbursements over $10,000 require dual electronic approval.'
+            }
+          ]
+        },
+        {
+          id: 'sboe-hr-204',
+          source: 'State Board Personnel Rule 160-5-1',
+          code: 'SBOE-HR-204',
+          title: 'Background Checks and Educator Ethics',
+          updated: '2025-09-01',
+          url: 'https://doe.state.example/rules/hr-204',
+          sections: [
+            {
+              heading: '1. Fingerprint Background Checks',
+              text: 'Every newly hired school district employee and regular unsupervised volunteer must complete a fingerprint based criminal background check prior to the first day of student contact and renew clearance every 5 years.'
+            },
+            {
+              heading: '2. Code of Ethics Reporting',
+              text: 'Superintendents shall report confirmed violations of the State Code of Ethics for Educators to the Professional Standards Commission within 15 business days.'
+            }
+          ]
+        },
+        {
+          id: 'sboe-stu-405',
+          source: 'State Student Records & FERPA Guidance',
+          code: 'SBOE-STU-405',
+          title: 'Student Education Records and Directory Information',
+          updated: '2026-03-10',
+          url: 'https://doe.state.example/rules/stu-405',
+          sections: [
+            {
+              heading: '1. Annual FERPA Notice',
+              text: 'Each school district must distribute an annual notification of parent and eligible student rights under FERPA within the first 30 calendar days of each school year.'
+            },
+            {
+              heading: '2. Record Access Timeline',
+              text: 'Schools shall fulfill a parent request to inspect and review education records within 45 calendar days of receiving the written request.'
+            }
+          ]
+        }
+      ],
+      policies: [
+        {
+          id: 'pol-k12-ifbg',
+          number: 'IFBG',
+          title: 'Technology Acceptable Use and Cybersecurity',
+          area: 'Technology & Cybersecurity',
+          owner: 'Director of Technology',
+          status: 'Published',
+          stage: 'review',
+          issued: '2019-08-12',
+          revised: '2023-05-15',
+          reviewed: '2024-02-10',
+          cycleMonths: 24,
+          authorityRefs: ['SBOE-IT-101'],
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Purpose',
+              text: 'Oakhaven County School District provides network, device, and cloud services to support instruction across Oakhaven High, Cedar Fork Middle, and Willow Bend Elementary. This policy establishes security controls and responsible use expectations for staff and students.'
+            },
+            {
+              id: 'p2',
+              heading: 'Cybersecurity Training',
+              text: 'Every local school district shall require all full time employees with network access to complete cybersecurity awareness training at least once every 24 months. Training records must be retained for 2 years for district review.'
+            },
+            {
+              id: 'p3',
+              heading: 'Access Control and Authentication',
+              text: 'District staff accounts accessing student information systems or financial systems may use multi factor authentication when enabled by the Technology Department.'
+            },
+            {
+              id: 'p4',
+              heading: 'Incident and Breach Notification',
+              text: 'Upon confirming unauthorized disclosure of student personally identifiable information, the Superintendent or designee shall notify the State Department of Education within 72 hours and affected families within 10 business days.'
+            }
+          ],
+          versions: [
+            { label: 'v2.0 (2023 Revision)', date: '2023-05-15', kind: 'Published', note: 'Added cloud storage and Chromebook guidelines.' },
+            { label: 'v1.0 (Original)', date: '2019-08-12', kind: 'Published', note: 'Initial board adoption.' }
+          ]
+        },
+        {
+          id: 'pol-k12-djc',
+          number: 'DJC',
+          title: 'Purchasing and Competitive Bidding',
+          area: 'Finance',
+          owner: 'Chief Financial Officer',
+          status: 'Published',
+          stage: 'published',
+          issued: '2018-06-01',
+          revised: '2024-09-12',
+          reviewed: '2025-04-01',
+          cycleMonths: 24,
+          authorityRefs: ['SBOE-FIN-310'],
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Competitive Thresholds',
+              text: 'Purchases of goods or services exceeding $25,000 in a single fiscal year must undergo a formal competitive sealed bid or request for proposals process approved by the Board of Education.'
+            },
+            {
+              id: 'p2',
+              heading: 'Internal Controls',
+              text: 'At no time may the individual requesting a purchase also approve the final payment disbursement. All disbursements over $10,000 require dual electronic approval.'
+            },
+            {
+              id: 'p3',
+              heading: 'Emergency Procurement',
+              text: 'When an immediate safety or facility emergency prevents standard bidding, the Superintendent may authorize emergency expenditures up to $75,000 and report the transaction at the next Board meeting.'
+            }
+          ],
+          versions: [
+            { label: 'v3.0 (2024 Update)', date: '2024-09-12', kind: 'Published', note: 'Updated dual approval workflow for electronic AP.' }
+          ]
+        },
+        {
+          id: 'pol-k12-jr',
+          number: 'JR',
+          title: 'Student Education Records and FERPA',
+          area: 'Students',
+          owner: 'Director of Student Services',
+          status: 'Published',
+          stage: 'published',
+          issued: '2020-07-20',
+          revised: '2025-08-05',
+          reviewed: '2026-01-18',
+          cycleMonths: 24,
+          authorityRefs: ['SBOE-STU-405'],
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Annual Notification',
+              text: 'Each school district must distribute an annual notification of parent and eligible student rights under FERPA within the first 30 calendar days of each school year.'
+            },
+            {
+              id: 'p2',
+              heading: 'Inspection and Review',
+              text: 'Schools shall fulfill a parent request to inspect and review education records within 45 calendar days of receiving the written request.'
+            }
+          ],
+          versions: [
+            { label: 'v2.1 (2025 Review)', date: '2025-08-05', kind: 'Published', note: 'Confirmed alignment with state FERPA guidance.' }
+          ]
+        },
+        {
+          id: 'pol-k12-gbu',
+          number: 'GBU',
+          title: 'Employee Background Checks and Professional Ethics',
+          area: 'Personnel',
+          owner: 'Director of Human Resources',
+          status: 'Published',
+          stage: 'final',
+          issued: '2017-04-10',
+          revised: '2022-11-08',
+          reviewed: '2023-11-01',
+          cycleMonths: 24,
+          authorityRefs: ['SBOE-HR-204'],
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Pre Employment Clearance',
+              text: 'Every newly hired school district employee and regular unsupervised volunteer must complete a fingerprint based criminal background check prior to the first day of student contact and renew clearance every 5 years.'
+            },
+            {
+              id: 'p2',
+              heading: 'Ethics Reporting',
+              text: 'Superintendents shall report confirmed violations of the State Code of Ethics for Educators to the Professional Standards Commission within 30 business days.'
+            }
+          ],
+          versions: [
+            { label: 'v2.0 (2022 Revision)', date: '2022-11-08', kind: 'Published', note: 'Added volunteer clearance section.' }
+          ]
+        },
+        {
+          id: 'pol-k12-ifaa',
+          number: 'IFAA',
+          title: 'Instructional Materials Selection and Review',
+          area: 'Instruction',
+          owner: 'Chief Academic Officer',
+          status: 'Published',
+          stage: 'published',
+          issued: '2021-03-14',
+          revised: '2025-02-11',
+          reviewed: '2025-02-11',
+          cycleMonths: 24,
+          authorityRefs: [],
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Adoption Committee',
+              text: 'Core instructional resources and digital platforms shall be evaluated by a committee of teachers, media specialists, instructional coaches, and parents prior to Board recommendation.'
+            },
+            {
+              id: 'p2',
+              heading: 'Public Review Window',
+              text: 'Recommended textbooks and core digital curriculum must be made available for community inspection for at least 30 calendar days before formal Board vote.'
+            }
+          ],
+          versions: [
+            { label: 'v1.2 (2025 Update)', date: '2025-02-11', kind: 'Published', note: 'Added digital curriculum vetting rubric.' }
+          ]
+        },
+        {
+          id: 'pol-k12-ebba',
+          number: 'EBBA',
+          title: 'Campus Safety Drills and Emergency Operations',
+          area: 'Facilities & Safety',
+          owner: 'Director of School Safety',
+          status: 'Published',
+          stage: 'published',
+          issued: '2020-01-14',
+          revised: '2025-06-18',
+          reviewed: '2026-06-10',
+          cycleMonths: 12,
+          authorityRefs: [],
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Annual Plan Review',
+              text: 'Each school principal at Oakhaven High, Cedar Fork Middle, and Willow Bend Elementary shall update the site Emergency Operations Plan annually in coordination with local law enforcement and emergency management.'
+            },
+            {
+              id: 'p2',
+              heading: 'Required Drills',
+              text: 'Schools shall conduct monthly fire drills, two severe weather drills per year, and at least one intruder alert drill each semester, logging completion in the district safety portal.'
+            }
+          ],
+          versions: [
+            { label: 'v3.0 (2025 Annual)', date: '2025-06-18', kind: 'Published', note: 'Updated reunification site procedures.' }
+          ]
+        },
+        {
+          id: 'pol-k12-bbba',
+          number: 'BBBA',
+          title: 'Board Governance and Policy Adoption Process',
+          area: 'Governance',
+          owner: 'Superintendent',
+          status: 'Published',
+          stage: 'published',
+          issued: '2016-09-01',
+          revised: '2024-01-22',
+          reviewed: '2025-01-20',
+          cycleMonths: 24,
+          authorityRefs: [],
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Two Reading Requirement',
+              text: 'Proposed new policies and substantive revisions require a First Reading at a regular public Board meeting followed by a minimum 14 day public comment window prior to Second Reading and adoption.'
+            },
+            {
+              id: 'p2',
+              heading: 'Routine Legal Updates',
+              text: 'Technical updates required solely to reflect updated statutory citations or agency names may be placed on the consent agenda after Board attorney review.'
+            }
+          ],
+          versions: [
+            { label: 'v2.0 (2024)', date: '2024-01-22', kind: 'Published', note: 'Clarified consent agenda technical updates.' }
+          ]
+        },
+        {
+          id: 'pol-k12-jcd',
+          number: 'JCD',
+          title: 'Student Code of Conduct and Progressive Discipline',
+          area: 'Students',
+          owner: 'Director of Student Services',
+          status: 'Published',
+          stage: 'published',
+          issued: '2019-05-10',
+          revised: '2026-05-12',
+          reviewed: '2026-05-12',
+          cycleMonths: 12,
+          authorityRefs: [],
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Age Appropriate Interventions',
+              text: 'Administrators shall apply progressive, age appropriate interventions and restorative practices prior to out of school suspension whenever student safety permits.'
+            },
+            {
+              id: 'p2',
+              heading: 'Annual Handbook Distribution',
+              text: 'The Student Code of Conduct is reviewed annually each spring and distributed electronically and in print to all families prior to the first week of school.'
+            }
+          ],
+          versions: [
+            { label: 'v5.0 (2026-2027)', date: '2026-05-12', kind: 'Published', note: 'Added personal electronic device guidelines.' }
+          ]
+        },
+        {
+          id: 'pol-k12-ikb',
+          number: 'IKB',
+          title: 'Artificial Intelligence in Teaching and Learning',
+          area: 'Technology & Cybersecurity',
+          owner: 'Director of Technology',
+          status: 'Published',
+          stage: 'published',
+          issued: '2025-08-19',
+          revised: '2026-08-10',
+          reviewed: '2026-08-10',
+          cycleMonths: 12,
+          authorityRefs: ['SBOE-IT-101'],
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Approved AI Tools',
+              text: 'Staff and students may only use district vetted generative AI platforms that sign a Student Data Privacy Agreement prohibiting model training on student work or personally identifiable information.'
+            },
+            {
+              id: 'p2',
+              heading: 'Academic Transparency',
+              text: 'Teachers shall clearly communicate when generative AI assistance is permitted for brainstorming, feedback, or drafting, and students must cite AI assistance according to classroom rubrics.'
+            }
+          ],
+          versions: [
+            { label: 'v1.1 (2026 Update)', date: '2026-08-10', kind: 'Published', note: 'Added K12 Gemini Workspace guidance.' }
+          ]
+        },
+        {
+          id: 'pol-k12-ega',
+          number: 'EGA',
+          title: 'Legacy Fax and Paper Transmittal Procedures',
+          area: 'Administration',
+          owner: 'Director of Operations',
+          status: 'Withdrawn',
+          stage: 'retired',
+          issued: '2011-04-05',
+          revised: '2015-03-01',
+          reviewed: '2024-06-01',
+          cycleMonths: 24,
+          authorityRefs: [],
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Withdrawn Notice',
+              text: 'This policy was retired in 2024 and superseded by Policy IFBG Technology Acceptable Use and Cybersecurity and Policy JR Student Education Records.'
+            }
+          ],
+          versions: [
+            { label: 'v1.0 (Retired 2024)', date: '2024-06-01', kind: 'Retired', note: 'Consolidated into IFBG.' }
+          ]
+        }
+      ],
+      revisions: [
+        {
+          id: 'rev-k12-1',
+          policyId: 'pol-k12-ifbg',
+          title: '2026 Cybersecurity & MFA Alignment Update',
+          status: 'In Review',
+          requestedBy: 'Superintendent',
+          due: '2027-01-15',
+          updated: '2026-12-04T15:20:00Z',
+          trackChanges: true,
+          reviewers: ['Director of Technology', 'Board Attorney', 'Oakhaven High Principal'],
+          signoffs: {
+            owner: { by: 'Director of Technology', date: '2026-12-03', note: 'Drafted MFA and annual training alignment.' }
+          },
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Purpose',
+              baseText: 'Oakhaven County School District provides network, device, and cloud services to support instruction across Oakhaven High, Cedar Fork Middle, and Willow Bend Elementary. This policy establishes security controls and responsible use expectations for staff and students.',
+              text: 'Oakhaven County School District provides network, device, and cloud services to support instruction across Oakhaven High, Cedar Fork Middle, and Willow Bend Elementary. This policy establishes security controls and responsible use expectations for staff and students.'
+            },
+            {
+              id: 'p2',
+              heading: 'Cybersecurity Training',
+              baseText: 'Every local school district shall require all full time employees with network access to complete cybersecurity awareness training at least once every 24 months. Training records must be retained for 2 years for district review.',
+              text: 'Oakhaven County School District shall require all full time and part time employees with network access to complete cybersecurity awareness training at least once every 12 months. Training records must be retained for 3 years for state audit review.'
+            },
+            {
+              id: 'p3',
+              heading: 'Access Control and Authentication',
+              baseText: 'District staff accounts accessing student information systems or financial systems may use multi factor authentication when enabled by the Technology Department.',
+              text: 'All district staff accounts accessing student information systems, financial systems, or email must use phishing resistant or app based multi factor authentication.'
+            },
+            {
+              id: 'p4',
+              heading: 'Incident and Breach Notification',
+              baseText: 'Upon confirming unauthorized disclosure of student personally identifiable information, the Superintendent or designee shall notify the State Department of Education within 72 hours and affected families within 10 business days.',
+              text: 'Upon confirming unauthorized disclosure of student personally identifiable information, the Superintendent or designee shall notify the State Department of Education within 72 hours and affected families within 10 business days.'
+            }
+          ],
+          changes: [
+            {
+              id: 'chg-k12-1',
+              paraId: 'p2',
+              category: 'State DOE alignment',
+              author: 'Director of Technology',
+              at: '2026-12-03T14:00:00Z',
+              oldText: 'Every local school district shall require all full time employees with network access to complete cybersecurity awareness training at least once every 24 months. Training records must be retained for 2 years for district review.',
+              newText: 'Oakhaven County School District shall require all full time and part time employees with network access to complete cybersecurity awareness training at least once every 12 months. Training records must be retained for 3 years for state audit review.',
+              rationale: 'Aligns training frequency (12 months) and retention (3 years) with SBOE-IT-101.',
+              decision: 'pending',
+              decidedBy: '',
+              decidedAt: ''
+            },
+            {
+              id: 'chg-k12-2',
+              paraId: 'p3',
+              category: 'State DOE alignment',
+              author: 'Director of Technology',
+              at: '2026-12-03T14:15:00Z',
+              oldText: 'District staff accounts accessing student information systems or financial systems may use multi factor authentication when enabled by the Technology Department.',
+              newText: 'All district staff accounts accessing student information systems, financial systems, or email must use phishing resistant or app based multi factor authentication.',
+              rationale: 'Changes optional "may" to mandatory "must" to resolve SBOE-IT-101 conflict.',
+              decision: 'pending',
+              decidedBy: '',
+              decidedAt: ''
+            }
+          ],
+          comments: [
+            {
+              id: 'cmt-k12-1',
+              paraId: 'p3',
+              author: 'Oakhaven High Principal',
+              at: '2026-12-04T10:15:00Z',
+              text: 'Do substitute teachers with temporary email accounts also need MFA enrolled on day one?',
+              status: 'open',
+              reply: 'Yes, we will provide hardware security keys or authenticator setup during substitute onboarding.',
+              replyBy: 'Director of Technology'
+            }
+          ]
+        },
+        {
+          id: 'rev-k12-2',
+          policyId: 'pol-k12-gbu',
+          title: 'Ethics Reporting Timeline Alignment',
+          status: 'Final Review',
+          requestedBy: 'Director of Human Resources',
+          due: '2026-12-20',
+          updated: '2026-12-05T11:00:00Z',
+          trackChanges: true,
+          reviewers: ['Director of Human Resources', 'Board Attorney'],
+          signoffs: {
+            owner: { by: 'Director of Human Resources', date: '2026-12-02', note: 'Verified with HR cabinet.' },
+            legal: { by: 'Board Attorney', date: '2026-12-05', note: 'Matches State Board Rule 160-5-1.' }
+          },
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Pre Employment Clearance',
+              baseText: 'Every newly hired school district employee and regular unsupervised volunteer must complete a fingerprint based criminal background check prior to the first day of student contact and renew clearance every 5 years.',
+              text: 'Every newly hired school district employee and regular unsupervised volunteer must complete a fingerprint based criminal background check prior to the first day of student contact and renew clearance every 5 years.'
+            },
+            {
+              id: 'p2',
+              heading: 'Ethics Reporting',
+              baseText: 'Superintendents shall report confirmed violations of the State Code of Ethics for Educators to the Professional Standards Commission within 30 business days.',
+              text: 'Superintendents shall report confirmed violations of the State Code of Ethics for Educators to the Professional Standards Commission within 15 business days.'
+            }
+          ],
+          changes: [
+            {
+              id: 'chg-k12-3',
+              paraId: 'p2',
+              category: 'State DOE alignment',
+              author: 'Director of Human Resources',
+              at: '2026-12-02T09:30:00Z',
+              oldText: 'Superintendents shall report confirmed violations of the State Code of Ethics for Educators to the Professional Standards Commission within 30 business days.',
+              newText: 'Superintendents shall report confirmed violations of the State Code of Ethics for Educators to the Professional Standards Commission within 15 business days.',
+              rationale: 'Resolves conflict with SBOE-HR-204 (15 business days instead of 30).',
+              decision: 'accepted',
+              decidedBy: 'Board Attorney',
+              decidedAt: '2026-12-05T11:00:00Z'
+            }
+          ],
+          comments: []
+        }
+      ],
+      reviews: [
+        {
+          id: 'rc-k12-2026',
+          name: '2026 Annual Board Policy Compliance Review',
+          type: 'Compliance Review',
+          requestedBy: 'Superintendent',
+          due: '2027-02-15',
+          status: 'Active',
+          items: [
+            { policyId: 'pol-k12-ifbg', reviewer: 'Director of Technology', status: 'Changes Drafted', notes: 'Updating MFA and training cycle to match SBOE-IT-101.' },
+            { policyId: 'pol-k12-gbu', reviewer: 'Director of Human Resources', status: 'Changes Drafted', notes: 'Ready for Board First Reading.' },
+            { policyId: 'pol-k12-jr', reviewer: 'Director of Student Services', status: 'No Changes Needed', notes: 'Already aligned with State FERPA guidance.' },
+            { policyId: 'pol-k12-djc', reviewer: 'Chief Financial Officer', status: 'In Review', notes: 'Checking whether district $25,000 threshold should stay stricter than state $50,000 limit.' }
+          ]
+        }
+      ],
+      topicMatrix: [
+        {
+          id: 'tm-k12-1',
+          topic: 'Cybersecurity Training & MFA',
+          authoritySummary: 'SBOE-IT-101: Annual training (12 months), 3 year logs, mandatory MFA for SIS/finance/email.',
+          policyId: 'pol-k12-ifbg',
+          redundant: 'No',
+          authorityRequiresLocal: 'Yes',
+          needsUpdate: 'Yes',
+          assignedTo: 'Director of Technology',
+          due: '2027-01-15',
+          status: 'In Progress'
+        },
+        {
+          id: 'tm-k12-2',
+          topic: 'Student Data & FERPA',
+          authoritySummary: 'SBOE-STU-405: 30 day annual notice and 45 day record inspection timeline.',
+          policyId: 'pol-k12-jr',
+          redundant: 'Candidate',
+          authorityRequiresLocal: 'Yes',
+          needsUpdate: 'No',
+          assignedTo: 'Director of Student Services',
+          due: '2027-03-01',
+          status: 'Complete'
+        },
+        {
+          id: 'tm-k12-3',
+          topic: 'Procurement & Bidding Thresholds',
+          authoritySummary: 'SBOE-FIN-310: Sealed bids above $50,000; dual approval above $10,000.',
+          policyId: 'pol-k12-djc',
+          redundant: 'No',
+          authorityRequiresLocal: 'Yes',
+          needsUpdate: 'Review',
+          assignedTo: 'Chief Financial Officer',
+          due: '2027-02-01',
+          status: 'In Progress'
+        },
+        {
+          id: 'tm-k12-4',
+          topic: 'Background Checks & Ethics Reporting',
+          authoritySummary: 'SBOE-HR-204: 5 year fingerprint renewal; 15 business day ethics reporting.',
+          policyId: 'pol-k12-gbu',
+          redundant: 'No',
+          authorityRequiresLocal: 'Yes',
+          needsUpdate: 'Yes',
+          assignedTo: 'Director of Human Resources',
+          due: '2026-12-20',
+          status: 'Ready for Board'
+        }
+      ],
+      changeLog: [
+        {
+          id: 'cl-k12-1',
+          date: '2026-08-10',
+          source: 'Oakhaven Policy Library',
+          docId: 'pol-k12-ikb',
+          title: 'IKB: Artificial Intelligence in Teaching and Learning',
+          kind: 'Updated',
+          oldText: 'Staff may evaluate generative AI tools after submitting a software request.',
+          newText: 'Staff and students may only use district vetted generative AI platforms that sign a Student Data Privacy Agreement prohibiting model training on student work or personally identifiable information.'
+        },
+        {
+          id: 'cl-k12-2',
+          date: '2026-07-01',
+          source: 'State DOE Rules',
+          docId: 'sboe-it-101',
+          title: 'SBOE-IT-101: Student Data Privacy and Cybersecurity',
+          kind: 'Authority Changed',
+          oldText: 'Every local school district shall require employees to complete cybersecurity awareness training every 24 months.',
+          newText: 'Every local school district shall require all full time and part time employees with network access to complete cybersecurity awareness training at least once every 12 months.'
+        }
+      ],
+      users: [
+        { id: 'u-admin', name: 'Dr. Jordan Ellis', title: 'Superintendent', role: 'Super Administrator', canEdit: true, granted: '2026-01-05' },
+        { id: 'u-tech', name: 'Morgan Brooks', title: 'Director of Technology', role: 'Policy Owner', canEdit: true, granted: '2026-01-05' },
+        { id: 'u-legal', name: 'Taylor Grant', title: 'Board Attorney', role: 'Reviewer', canEdit: true, granted: '2026-01-12' },
+        { id: 'u-viewer', name: 'Casey Nguyen', title: 'Media Specialist', role: 'Viewer', canEdit: false, granted: '2026-02-01' }
+      ],
+      activeUserId: 'u-admin',
+      activity: [
+        { id: 'act-1', at: '2026-12-05T11:00:00Z', by: 'Board Attorney', kind: 'Sign-off', text: 'Completed Legal Review sign-off on GBU Ethics Reporting Timeline Alignment.' },
+        { id: 'act-2', at: '2026-12-04T10:15:00Z', by: 'Oakhaven High Principal', kind: 'Comment', text: 'Commented on IFBG paragraph 3 regarding substitute teacher MFA onboarding.' },
+        { id: 'act-3', at: '2026-12-03T14:15:00Z', by: 'Director of Technology', kind: 'Revision', text: 'Proposed 2 State DOE alignment edits on IFBG Technology Acceptable Use and Cybersecurity.' }
+      ]
+    };
+  }
+
+  function buildHigherEdPreset() {
+    return {
+      schemaVersion: 1,
+      presetId: 'higher_ed',
+      institution: {
+        name: 'Crestview State University',
+        shortName: 'CSU',
+        type: 'Higher Education Institution',
+        accentColor: '#1B4F72',
+        governingBody: "President's Cabinet",
+        authorityName: 'State University System & Accreditation Manuals',
+        authorityShort: 'System Office',
+        defaultCycleMonths: 24,
+        publicPortalUrl: 'https://policies.crestview.edu.example',
+        areas: [
+          'Academic Affairs',
+          'Business & Finance',
+          'Human Resources',
+          'Information Technology',
+          'Student Affairs',
+          'Research & Compliance',
+          'Legal & Governance'
+        ],
+        signoffs: [
+          { key: 'owner', label: 'Policy owner approved' },
+          { key: 'legal', label: 'Legal Affairs reviewed' },
+          { key: 'cabinet', label: "President's Cabinet reviewed" },
+          { key: 'president', label: 'President approved' }
+        ],
+        changeCategories: [
+          'Dates and citations',
+          'General language',
+          'System alignment',
+          'Plain language and cleanup'
+        ]
+      },
+      authorities: [
+        {
+          id: 'sys-it-10',
+          source: 'System IT Security Handbook',
+          code: 'SYS-IT-10',
+          title: 'Information Security Governance and Endpoint Controls',
+          updated: '2026-06-15',
+          url: 'https://system.edu.example/manuals/it-10',
+          sections: [
+            {
+              heading: '1. Annual Security Awareness',
+              text: 'All university faculty, staff, and student workers with access to institutional systems must complete information security awareness training annually within 12 months of their prior completion.'
+            },
+            {
+              heading: '2. Critical Vulnerability Remediation',
+              text: 'Critical security vulnerabilities on internet facing servers must be patched or mitigated within 14 calendar days of vendor patch release.'
+            },
+            {
+              heading: '3. Privileged Account Review',
+              text: 'Institutions shall review privileged administrative access accounts at least once every 90 days and revoke unused elevated privileges promptly.'
+            }
+          ]
+        },
+        {
+          id: 'sys-fin-12',
+          source: 'System Business Procedures Manual',
+          code: 'SYS-FIN-12',
+          title: 'Budget Manager Fiscal Authority and Delegation',
+          updated: '2026-02-01',
+          url: 'https://system.edu.example/manuals/fin-12',
+          sections: [
+            {
+              heading: '1. Self Approval Prohibition',
+              text: 'At no time may a requester approve payments or travel reimbursements payable to themselves. Such transactions must route to the next higher supervisory authority.'
+            },
+            {
+              heading: '2. Annual Authority Verification',
+              text: 'Financial Accounting shall provide Deans and Directors with an annual report to verify active budget manager delegations.'
+            }
+          ]
+        },
+        {
+          id: 'sys-hr-08',
+          source: 'System Human Resources Policy Manual',
+          code: 'SYS-HR-08',
+          title: 'Flexible Work Arrangements and Telework',
+          updated: '2025-11-01',
+          url: 'https://system.edu.example/manuals/hr-08',
+          sections: [
+            {
+              heading: '1. Written Agreement Required',
+              text: 'Regular telework arrangements must be documented in a written agreement approved by the supervisor and Vice President and reviewed annually.'
+            },
+            {
+              heading: '2. Out of State Work',
+              text: 'Working remotely from outside the state for more than 30 calendar days requires prior written approval from Human Resources and Legal Affairs.'
+            }
+          ]
+        },
+        {
+          id: 'sys-aca-04',
+          source: 'Accreditation & Academic Affairs Manual',
+          code: 'SYS-ACA-04',
+          title: 'Credit Hour Definition and Syllabus Standards',
+          updated: '2026-04-01',
+          url: 'https://system.edu.example/manuals/aca-04',
+          sections: [
+            {
+              heading: '1. Syllabus Publication',
+              text: 'Course syllabi containing learning outcomes, grading scales, and accessibility accommodations must be posted in the learning management system no later than the first day of classes.'
+            }
+          ]
+        }
+      ],
+      policies: [
+        {
+          id: 'pol-he-it01',
+          number: 'ITS-0104',
+          title: 'Vulnerability Management and Patch Standards',
+          area: 'Information Technology',
+          owner: 'Chief Information Security Officer',
+          status: 'Published',
+          stage: 'review',
+          issued: '2020-03-01',
+          revised: '2023-08-15',
+          reviewed: '2023-10-01',
+          cycleMonths: 24,
+          authorityRefs: ['SYS-IT-10'],
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Purpose',
+              text: 'This policy establishes timely remediation timelines for vulnerabilities discovered across Crestview State University servers, endpoints, and cloud workloads.'
+            },
+            {
+              id: 'p2',
+              heading: 'Patching Timelines',
+              text: 'Critical security vulnerabilities on internet facing servers must be patched or mitigated within 30 calendar days of vendor patch release.'
+            },
+            {
+              id: 'p3',
+              heading: 'Privileged Access Reviews',
+              text: 'Information Technology Services shall review privileged administrative access accounts at least once every 180 days and revoke unused elevated privileges.'
+            }
+          ],
+          versions: [
+            { label: 'v2.0 (2023)', date: '2023-08-15', kind: 'Published', note: 'Added cloud workload coverage.' }
+          ]
+        },
+        {
+          id: 'pol-he-fin01',
+          number: 'FS-GP-0001',
+          title: 'Budget Manager Fiscal Authority',
+          area: 'Business & Finance',
+          owner: 'VP for Business & Finance',
+          status: 'Published',
+          stage: 'published',
+          issued: '2018-10-01',
+          revised: '2025-01-15',
+          reviewed: '2025-09-01',
+          cycleMonths: 24,
+          authorityRefs: ['SYS-FIN-12'],
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Purpose',
+              text: 'Provides guidance for Vice Presidents, Deans, Directors, and Department Chairs regarding fiscal responsibilities and internal controls.'
+            },
+            {
+              id: 'p2',
+              heading: 'Limitations',
+              text: 'At no time may a requester approve payments or travel reimbursements payable to themselves. Such transactions must route to the next higher supervisory authority.'
+            },
+            {
+              id: 'p3',
+              heading: 'Annual Verification',
+              text: 'Financial Accounting shall provide Deans and Directors with an annual report to verify active budget manager delegations.'
+            }
+          ],
+          versions: [
+            { label: 'v2.2 (2025)', date: '2025-01-15', kind: 'Published', note: 'Verified against System BPM.' }
+          ]
+        },
+        {
+          id: 'pol-he-hr02',
+          number: 'HR-2240',
+          title: 'Telework and Flexible Work Arrangements',
+          area: 'Human Resources',
+          owner: 'Associate VP of Human Resources',
+          status: 'Published',
+          stage: 'final',
+          issued: '2021-07-01',
+          revised: '2024-02-01',
+          reviewed: '2024-02-01',
+          cycleMonths: 24,
+          authorityRefs: ['SYS-HR-08'],
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Eligibility and Agreements',
+              text: 'Regular telework arrangements must be documented in a written agreement approved by the supervisor and Vice President and reviewed annually.'
+            },
+            {
+              id: 'p2',
+              heading: 'Out of State Remote Work',
+              text: 'Working remotely from outside the state for more than 60 calendar days requires prior written approval from Human Resources and Legal Affairs.'
+            }
+          ],
+          versions: [
+            { label: 'v2.0 (2024)', date: '2024-02-01', kind: 'Published', note: 'Updated hybrid schedule templates.' }
+          ]
+        },
+        {
+          id: 'pol-he-aca01',
+          number: 'AA-1102',
+          title: 'Course Syllabus and Learning Outcomes Policy',
+          area: 'Academic Affairs',
+          owner: 'Provost',
+          status: 'Published',
+          stage: 'published',
+          issued: '2019-08-01',
+          revised: '2025-07-10',
+          reviewed: '2026-01-15',
+          cycleMonths: 24,
+          authorityRefs: ['SYS-ACA-04'],
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Required Elements',
+              text: 'Course syllabi containing learning outcomes, grading scales, and accessibility accommodations must be posted in the learning management system no later than the first day of classes.'
+            },
+            {
+              id: 'p2',
+              heading: 'Archival Retention',
+              text: 'Academic departments shall archive official course syllabi for 5 academic years to support regional accreditation reviews.'
+            }
+          ],
+          versions: [
+            { label: 'v3.0 (2025)', date: '2025-07-10', kind: 'Published', note: 'Added AI statement guidance.' }
+          ]
+        },
+        {
+          id: 'pol-he-it02',
+          number: 'ITS-0112',
+          title: 'Information Security Awareness Training',
+          area: 'Information Technology',
+          owner: 'Chief Information Security Officer',
+          status: 'Published',
+          stage: 'published',
+          issued: '2021-01-10',
+          revised: '2025-09-01',
+          reviewed: '2026-09-01',
+          cycleMonths: 12,
+          authorityRefs: ['SYS-IT-10'],
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Annual Requirement',
+              text: 'All university faculty, staff, and student workers with access to institutional systems must complete information security awareness training annually within 12 months of their prior completion.'
+            }
+          ],
+          versions: [
+            { label: 'v2.1 (2025)', date: '2025-09-01', kind: 'Published', note: 'Aligned with System IT Handbook.' }
+          ]
+        },
+        {
+          id: 'pol-he-res01',
+          number: 'RC-4010',
+          title: 'Institutional Review Board and Human Subjects Research',
+          area: 'Research & Compliance',
+          owner: 'VP for Research',
+          status: 'Published',
+          stage: 'published',
+          issued: '2018-02-01',
+          revised: '2024-11-15',
+          reviewed: '2025-11-15',
+          cycleMonths: 24,
+          authorityRefs: [],
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'IRB Approval',
+              text: 'All research involving human subjects conducted by faculty, staff, or students must receive Institutional Review Board review and written approval prior to participant recruitment.'
+            }
+          ],
+          versions: [
+            { label: 'v2.0 (2024)', date: '2024-11-15', kind: 'Published', note: 'Updated federal Common Rule citations.' }
+          ]
+        },
+        {
+          id: 'pol-he-leg01',
+          number: 'LG-0001',
+          title: 'Formulation and Issuance of University Policies',
+          area: 'Legal & Governance',
+          owner: 'General Counsel',
+          status: 'Published',
+          stage: 'published',
+          issued: '2017-01-01',
+          revised: '2025-03-01',
+          reviewed: '2026-03-01',
+          cycleMonths: 24,
+          authorityRefs: [],
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Approval Authority',
+              text: "The President's Cabinet reviews every substantive university policy proposal and the President grants final institutional approval prior to publication in the official Policy Library."
+            }
+          ],
+          versions: [
+            { label: 'v3.0 (2025)', date: '2025-03-01', kind: 'Published', note: 'Standardized 24 month review cycle.' }
+          ]
+        },
+        {
+          id: 'pol-he-stu01',
+          number: 'SA-3050',
+          title: 'Student Organization Event and Travel Safety',
+          area: 'Student Affairs',
+          owner: 'Dean of Students',
+          status: 'Published',
+          stage: 'published',
+          issued: '2020-09-01',
+          revised: '2023-09-01',
+          reviewed: '2024-01-10',
+          cycleMonths: 24,
+          authorityRefs: [],
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Travel Registration',
+              text: 'Registered student organizations traveling more than 50 miles from campus for university sponsored events must submit a roster and emergency contact plan at least 7 business days before departure.'
+            }
+          ],
+          versions: [
+            { label: 'v1.5 (2023)', date: '2023-09-01', kind: 'Published', note: 'Added international travel insurance requirement.' }
+          ]
+        }
+      ],
+      revisions: [
+        {
+          id: 'rev-he-1',
+          policyId: 'pol-he-it01',
+          title: '2026 System IT Handbook Alignment',
+          status: 'In Review',
+          requestedBy: 'Chief Information Security Officer',
+          due: '2027-01-20',
+          updated: '2026-12-06T16:10:00Z',
+          trackChanges: true,
+          reviewers: ['Chief Information Security Officer', 'Chief Information Officer', 'General Counsel'],
+          signoffs: {
+            owner: { by: 'Chief Information Security Officer', date: '2026-12-04', note: 'Aligned patching and 90 day privileged review cadence.' }
+          },
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Purpose',
+              baseText: 'This policy establishes timely remediation timelines for vulnerabilities discovered across Crestview State University servers, endpoints, and cloud workloads.',
+              text: 'This policy establishes timely remediation timelines for vulnerabilities discovered across Crestview State University servers, endpoints, and cloud workloads.'
+            },
+            {
+              id: 'p2',
+              heading: 'Patching Timelines',
+              baseText: 'Critical security vulnerabilities on internet facing servers must be patched or mitigated within 30 calendar days of vendor patch release.',
+              text: 'Critical security vulnerabilities on internet facing servers must be patched or mitigated within 14 calendar days of vendor patch release.'
+            },
+            {
+              id: 'p3',
+              heading: 'Privileged Access Reviews',
+              baseText: 'Information Technology Services shall review privileged administrative access accounts at least once every 180 days and revoke unused elevated privileges.',
+              text: 'Information Technology Services shall review privileged administrative access accounts at least once every 90 days and revoke unused elevated privileges promptly.'
+            }
+          ],
+          changes: [
+            {
+              id: 'chg-he-1',
+              paraId: 'p2',
+              category: 'System alignment',
+              author: 'Chief Information Security Officer',
+              at: '2026-12-04T13:00:00Z',
+              oldText: 'Critical security vulnerabilities on internet facing servers must be patched or mitigated within 30 calendar days of vendor patch release.',
+              newText: 'Critical security vulnerabilities on internet facing servers must be patched or mitigated within 14 calendar days of vendor patch release.',
+              rationale: 'Resolves conflict with SYS-IT-10 (14 calendar days for critical internet facing patches).',
+              decision: 'pending',
+              decidedBy: '',
+              decidedAt: ''
+            },
+            {
+              id: 'chg-he-2',
+              paraId: 'p3',
+              category: 'System alignment',
+              author: 'Chief Information Security Officer',
+              at: '2026-12-04T13:10:00Z',
+              oldText: 'Information Technology Services shall review privileged administrative access accounts at least once every 180 days and revoke unused elevated privileges.',
+              newText: 'Information Technology Services shall review privileged administrative access accounts at least once every 90 days and revoke unused elevated privileges promptly.',
+              rationale: 'Shortens privileged access audit cycle from 180 days to 90 days per SYS-IT-10.',
+              decision: 'pending',
+              decidedBy: '',
+              decidedAt: ''
+            }
+          ],
+          comments: [
+            {
+              id: 'cmt-he-1',
+              paraId: 'p2',
+              author: 'Chief Information Officer',
+              at: '2026-12-06T09:00:00Z',
+              text: 'Confirmed with Infrastructure Operations that our automated patch ring already meets the 14 day window.',
+              status: 'open',
+              reply: '',
+              replyBy: ''
+            }
+          ]
+        }
+      ],
+      reviews: [
+        {
+          id: 'rc-he-it2026',
+          name: '2026 Information Technology Policy Review',
+          type: 'System Alignment Review',
+          requestedBy: 'Chief Information Officer',
+          due: '2027-02-28',
+          status: 'Active',
+          items: [
+            { policyId: 'pol-he-it01', reviewer: 'Chief Information Security Officer', status: 'Changes Drafted', notes: 'Aligned patch and privileged review windows with SYS-IT-10.' },
+            { policyId: 'pol-he-it02', reviewer: 'Chief Information Security Officer', status: 'Retire Proposed', notes: 'Restates SYS-IT-10 verbatim; candidate to retire and link directly to System Handbook.' }
+          ]
+        }
+      ],
+      topicMatrix: [
+        {
+          id: 'tm-he-1',
+          topic: 'Vulnerability & Privileged Access',
+          authoritySummary: 'SYS-IT-10: 14 day critical patch SLA; 90 day privileged access review.',
+          policyId: 'pol-he-it01',
+          redundant: 'No',
+          authorityRequiresLocal: 'Yes',
+          needsUpdate: 'Yes',
+          assignedTo: 'Chief Information Security Officer',
+          due: '2027-01-20',
+          status: 'In Progress'
+        },
+        {
+          id: 'tm-he-2',
+          topic: 'Security Awareness Training',
+          authoritySummary: 'SYS-IT-10: Annual 12 month training for faculty, staff, and student workers.',
+          policyId: 'pol-he-it02',
+          redundant: 'Yes (Retire Candidate)',
+          authorityRequiresLocal: 'No',
+          needsUpdate: 'Retire',
+          assignedTo: 'Chief Information Security Officer',
+          due: '2027-02-28',
+          status: 'In Review'
+        },
+        {
+          id: 'tm-he-3',
+          topic: 'Out of State Telework',
+          authoritySummary: 'SYS-HR-08: HR and Legal approval required above 30 calendar days.',
+          policyId: 'pol-he-hr02',
+          redundant: 'No',
+          authorityRequiresLocal: 'Yes',
+          needsUpdate: 'Yes',
+          assignedTo: 'Associate VP of Human Resources',
+          due: '2027-01-10',
+          status: 'Final Review'
+        }
+      ],
+      changeLog: [
+        {
+          id: 'cl-he-1',
+          date: '2026-06-15',
+          source: 'System IT Security Handbook',
+          docId: 'sys-it-10',
+          title: 'SYS-IT-10: Information Security Governance',
+          kind: 'Authority Changed',
+          oldText: 'Critical security vulnerabilities on internet facing servers must be patched within 30 calendar days.',
+          newText: 'Critical security vulnerabilities on internet facing servers must be patched or mitigated within 14 calendar days of vendor patch release.'
+        }
+      ],
+      users: [
+        { id: 'u-ciso', name: 'Alex Mercer', title: 'Chief Information Security Officer', role: 'Super Administrator', canEdit: true, granted: '2026-01-10' },
+        { id: 'u-cio', name: 'Samira Patel', title: 'Chief Information Officer', role: 'Policy Administrator', canEdit: true, granted: '2026-01-10' },
+        { id: 'u-gc', name: 'Devon Vance', title: 'General Counsel', role: 'Reviewer', canEdit: true, granted: '2026-01-15' },
+        { id: 'u-fac', name: 'Dr. Robin Chen', title: 'Faculty Senate Chair', role: 'Viewer', canEdit: false, granted: '2026-02-01' }
+      ],
+      activeUserId: 'u-ciso',
+      activity: [
+        { id: 'act-he-1', at: '2026-12-06T09:00:00Z', by: 'Chief Information Officer', kind: 'Comment', text: 'Confirmed infrastructure patch ring meets 14 day SLA on ITS-0104.' },
+        { id: 'act-he-2', at: '2026-12-04T13:10:00Z', by: 'Chief Information Security Officer', kind: 'Revision', text: 'Drafted 2 System IT Handbook alignment edits on ITS-0104.' }
+      ]
+    };
+  }
+
+  function buildBlankPreset() {
+    return {
+      schemaVersion: 1,
+      presetId: 'blank',
+      institution: {
+        name: 'My Institution Policy Library',
+        shortName: 'MPL',
+        type: 'K12 School District',
+        accentColor: '#0B57D0',
+        governingBody: 'Governing Board',
+        authorityName: 'State / System Governing Manuals',
+        authorityShort: 'Governing Authority',
+        defaultCycleMonths: 24,
+        publicPortalUrl: '',
+        areas: ['Governance', 'Administration', 'Finance', 'Personnel', 'Information Technology', 'Students & Academic'],
+        signoffs: [
+          { key: 'owner', label: 'Policy owner approved' },
+          { key: 'legal', label: 'Legal counsel reviewed' },
+          { key: 'leadership', label: 'Executive leadership reviewed' },
+          { key: 'board', label: 'Final governing approval' }
+        ],
+        changeCategories: [
+          'Dates and citations',
+          'General language',
+          'Authority alignment',
+          'Plain language and cleanup'
+        ]
+      },
+      authorities: [],
+      policies: [],
+      revisions: [],
+      reviews: [],
+      topicMatrix: [],
+      changeLog: [],
+      users: [
+        { id: 'u-owner', name: 'Policy Administrator', title: 'Administrator', role: 'Super Administrator', canEdit: true, granted: new Date().toISOString().slice(0, 10) }
+      ],
+      activeUserId: 'u-owner',
+      activity: [
+        { id: 'act-blank-1', at: new Date().toISOString(), by: 'System', kind: 'Setup', text: 'Initialized blank policy library workspace. Use Institution Setup to import policies.' }
+      ]
+    };
+  }
+
+  return {
+    k12: buildK12Preset,
+    higher_ed: buildHigherEdPreset,
+    blank: buildBlankPreset
+  };
+})();

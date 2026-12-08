@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open Policy Library</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="site-head">
+    <div class="wrap app-bar">
+      <a class="brand" href="#leadership" id="brand-link">
+        <div class="brand-mark" id="brand-mark">PL</div>
+        <div class="brand-text">
+          <span class="brand-name" id="brand-name">Open Policy Library</span>
+          <span class="brand-sub" id="brand-sub">Policy Lifecycle and Alignment</span>
+        </div>
+      </a>
+
+      <nav class="app-tabs" id="main-tabs" aria-label="Primary Sections"></nav>
+
+      <div class="header-tools">
+        <label class="small muted" for="preset-switcher" hidden>Institution Preset</label>
+        <select id="preset-switcher" class="preset-select" aria-label="Switch institution preset">
+          <option value="k12">Demo: Oakhaven County Schools (K12)</option>
+          <option value="higher_ed">Demo: Crestview State University (Higher Ed)</option>
+          <option value="blank">Start Blank / Custom Institution</option>
+        </select>
+        <button type="button" class="role-chip" id="user-switcher-btn" title="Switch active role or view activity">
+          <span id="active-user-label">Administrator</span>
+        </button>
+      </div>
+    </div>
+    <nav class="subnav" id="subnav-wrap" aria-label="Section Pages" hidden>
+      <div class="wrap subnav-inner" id="subnav"></div>
+    </nav>
+  </header>
+
+  <main class="wrap" id="app-main">
+    <!-- 1. Dashboard -->
+    <section class="view" id="leadership" hidden></section>
+
+    <!-- 2. All Policies -->
+    <section class="view" id="register" hidden></section>
+
+    <!-- 3. Policy Detail -->
+    <section class="view" id="policy" hidden></section>
+
+    <!-- 4. Ask a Question -->
+    <section class="view" id="ask" hidden></section>
+
+    <!-- 5. Search Text -->
+    <section class="view" id="search" hidden></section>
+
+    <!-- 6. Browse Documents -->
+    <section class="view" id="browse" hidden></section>
+
+    <!-- 7. What Changed -->
+    <section class="view" id="changes" hidden></section>
+
+    <!-- 8. Authority Alignment -->
+    <section class="view" id="alignment" hidden></section>
+
+    <!-- 9. Alignment Detail -->
+    <section class="view" id="alignmentdetail" hidden></section>
+
+    <!-- 10. Topic Matrix & Compliance Review -->
+    <section class="view" id="topicmatrix" hidden></section>
+
+    <!-- 11. Bulk Decide Changes -->
+    <section class="view" id="bulkdecide" hidden></section>
+
+    <!-- 12. Revisions & Review Cycles -->
+    <section class="view" id="drafts" hidden></section>
+
+    <!-- 13. Tracked Changes Revision Editor -->
+    <section class="view" id="draft" hidden></section>
+
+    <!-- 14. Review Cycle Detail -->
+    <section class="view" id="review" hidden></section>
+
+    <!-- 15. Institution Setup, Importer & Sync -->
+    <section class="view" id="setup" hidden></section>
+
+    <!-- 16. Access & Roles -->
+    <section class="view" id="access" hidden></section>
+
+    <!-- 17. Activity Log -->
+    <section class="view" id="activity" hidden></section>
+
+    <!-- 18. How a Policy Moves -->
+    <section class="view" id="lifecycle" hidden></section>
+
+    <!-- 19. Directions -->
+    <section class="view" id="guide" hidden></section>
+  </main>
+
+  <footer class="site-foot">
+    <div class="wrap foot-inner">
+      <span id="foot-left">Open Policy Library for K12 Districts and Higher Education</span>
+      <span>
+        <a href="#lifecycle">How a Policy Moves</a> |
+        <a href="#setup">Institution Setup</a> |
+        <a href="#activity">Activity Log</a>
+      </span>
+    </div>
+  </footer>
+
+  <!-- Native Modal Dialog -->
+  <dialog id="app-dialog" closedby="any" aria-labelledby="dlg-title">
+    <div class="dlg-head">
+      <h1 id="dlg-title" style="font-size:1.25rem">Dialog</h1>
+      <button type="button" class="btn text sm" id="dlg-close-x" aria-label="Close dialog">Close</button>
+    </div>
+    <div id="dlg-body"></div>
+  </dialog>
+
+  <div class="snack" id="snack" role="status" aria-live="polite" hidden></div>
+
+  <script src="js/presets.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
