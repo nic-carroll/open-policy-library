@@ -5,10 +5,15 @@ A standalone, Material Design 3 Light policy governance, tracked changes revisio
 ## Core Capabilities
 
 1. **Executive Policy Dashboard**: Tracks active policies, review cycle health by area, upcoming 90 day deadlines, overdue policies, active revisions, governing authority conflicts, and recent activity. Every metric and chart bar links directly to its underlying policies.
-2. **Switchable Institution Presets and Setup**:
+2. **White Label Branding & Uploadable Brand Packages**:
+   - Upload an official logo (PNG, SVG, JPG) or paste a logo URL, set header layout (`Branded Top Banner` or `Compact Material App Bar`), banner colors, primary brand color, interface and policy document fonts, and custom footer/contact text.
+   - Export or import a single reusable **Brand Package (`.json`)** so any K12 school district or university can apply its visual identity across tools in one click.
+   - Includes a **Public Policy Manual** two pane reader (grouped by NSBA/NEPN lettered sections or university divisions, nested `Policy` / `AR` / `FILE` exhibits, Quick Search, Favorites, Copy Direct Link, Print/PDF, and Legal References) plus a **Public Portal** mode (`?mode=public`) for public community sharing.
+3. **Switchable Institution Presets and Setup**:
+   - **Aiken County Public Schools (Branded K12 Demo)**: Demonstrates a BoardPolicyOnline style branded K12 manual with `#18639E` primary blue, centered top banner, `Assistant` + `Arial` typography, NSBA/NEPN sections `A` through `L`, nested `Policy` / `AR` / `FILE` documents, and South Carolina State Board alignment.
    - **Oakhaven County School District (K12 Demo)**: Preloaded with K12 board policies, State Board of Education / State DOE rules, Board First Reading and Board Adoption sign offs, and sample tracked revisions.
    - **Crestview State University (Higher Education Demo)**: Preloaded with university policies, System Office / Accreditation standards, President's Cabinet and President sign offs, and IT alignment reviews.
-   - **Start Blank / Custom Institution**: Configure institution name, acronym, type, accent color, default review cycle, governing authority label, and approval chain.
+   - **Start Blank / Custom Institution**: Clean starter workspace for any district or university.
 3. **Sentence Level Governing Authority Alignment**: Compares every local policy sentence by sentence against loaded State DOE, Board of Regents, or accreditation manuals. Automatically flags numeric or timeframe mismatches (for example, 30 days vs 14 days), obligation verb conflicts (may vs must/shall), and redundant policies that can be retired.
 4. **Tracked Changes Revision Editor and Bulk Decision Queue**:
    - Edit any policy section to generate inline word level redlines with author attribution, category tags, and rationale.

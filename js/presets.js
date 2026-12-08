@@ -1183,7 +1183,466 @@ window.POLICY_PRESETS = (function () {
     };
   }
 
+  function buildAikenPreset() {
+    var aikenSvg = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 72" width="360" height="72">' +
+      '<g transform="translate(8,8)">' +
+      '<path d="M28 52 C14 52 4 44 4 30 L4 10 C12 10 22 14 28 20 C34 14 44 10 52 10 L52 30 C52 44 42 52 28 52 Z" fill="#2E7D32"/>' +
+      '<path d="M28 10 C32 18 35 24 31 32 C29 36 28 38 28 42 C28 38 27 36 25 32 C21 24 24 18 28 10 Z" fill="#FBC02D"/>' +
+      '</g>' +
+      '<text x="74" y="34" font-family="Assistant, Arial, sans-serif" font-size="24" font-weight="700" fill="#1F1F1F">AIKEN</text>' +
+      '<text x="148" y="34" font-family="Assistant, Arial, sans-serif" font-size="24" font-weight="400" fill="#4A4A4A">COUNTY</text>' +
+      '<text x="75" y="54" font-family="Assistant, Arial, sans-serif" font-size="13" font-weight="600" letter-spacing="4" fill="#37474F">PUBLIC SCHOOLS</text>' +
+      '</svg>'
+    );
+
+    return {
+      schemaVersion: 1,
+      presetId: 'aiken',
+      institution: {
+        name: 'Aiken County Public Schools',
+        shortName: 'ACPS',
+        type: 'K12 School District',
+        accentColor: '#18639E',
+        governingBody: 'Aiken County Board of Education',
+        authorityName: 'South Carolina State Board of Education & SCDOE Rules',
+        authorityShort: 'SC State Board',
+        defaultCycleMonths: 24,
+        publicPortalUrl: 'https://www.acpsd.net/',
+        branding: {
+          logoUrl: aikenSvg,
+          logoLinkUrl: 'https://www.acpsd.net/',
+          headerStyle: 'banner',
+          bannerCentered: true,
+          headerBg: '#C0C0C0',
+          headerFg: '#1F1F1F',
+          uiFont: 'Assistant',
+          docFont: 'Arial',
+          footerText: 'Aiken County Public Schools Board Policy Manual',
+          accessibilityUrl: 'https://www.acpsd.net/',
+          contactText: 'Questions or comments regarding board policies may be directed to the Office of the Superintendent.'
+        },
+        areas: [
+          'A: Foundations and Basic Commitments',
+          'B: School Board Governance and Operations',
+          'C: General School Administration',
+          'D: Fiscal Management',
+          'E: Support Services',
+          'F: Facilities Planning and Development',
+          'G: Personnel',
+          'I: Instruction',
+          'J: Students',
+          'K: School Community Home Relations',
+          'L: Education Agency Relations'
+        ],
+        signoffs: [
+          { key: 'owner', label: 'Policy owner reviewed' },
+          { key: 'legal', label: 'District legal counsel reviewed' },
+          { key: 'first_reading', label: 'Board First Reading approved' },
+          { key: 'second_reading', label: 'Board Second Reading adopted' }
+        ],
+        changeCategories: [
+          'Dates and citations',
+          'General language',
+          'SC State Board alignment',
+          'Plain language and cleanup'
+        ]
+      },
+      authorities: [
+        {
+          id: 'sc-sboe-med',
+          source: 'SC Code Section 59-63-80 & SCDOE Health Services',
+          code: 'SC-59-63-80',
+          title: 'Individual Healthcare Plans and Student Medications',
+          updated: '2026-07-01',
+          url: 'https://ed.sc.gov/',
+          sections: [
+            {
+              heading: '1. Written Parent and Prescriber Authorization',
+              text: 'School personnel shall administer prescription medication to a student only upon receipt of written authorization from both the parent or legal guardian and a licensed healthcare practitioner.'
+            },
+            {
+              heading: '2. Self Monitoring and Self Administration',
+              text: 'Districts must permit students with an approved Individual Healthcare Plan to carry and self administer prescribed rescue medications such as asthma inhalers and epinephrine auto injectors.'
+            }
+          ]
+        },
+        {
+          id: 'sc-sboe-hr',
+          source: 'SC Code Section 59-19-117 & SBOE R.43-58',
+          code: 'SC-59-19-117',
+          title: 'Criminal Record Checks for School Personnel',
+          updated: '2026-01-15',
+          url: 'https://ed.sc.gov/',
+          sections: [
+            {
+              heading: '1. State and Federal Background Checks',
+              text: 'Every school district shall obtain a state and federal fingerprint criminal record check prior to employing any teacher, administrator, or support staff member.'
+            }
+          ]
+        },
+        {
+          id: 'sc-sboe-ferpa',
+          source: 'SC State Board Regulation 43-231 & FERPA',
+          code: 'SC-R43-231',
+          title: 'Student Education Records and Confidentiality',
+          updated: '2026-03-01',
+          url: 'https://ed.sc.gov/',
+          sections: [
+            {
+              heading: '1. Inspection Timeline',
+              text: 'Schools shall honor a parent or eligible student written request to inspect education records within 45 calendar days of receipt.'
+            }
+          ]
+        }
+      ],
+      policies: [
+        {
+          id: 'pol-acps-aa',
+          number: 'AA',
+          docType: 'Policy',
+          title: 'School District Legal Status',
+          area: 'A: Foundations and Basic Commitments',
+          owner: 'Superintendent',
+          status: 'Published',
+          stage: 'published',
+          issued: '2016-05-10',
+          revised: '2024-06-11',
+          reviewed: '2025-06-10',
+          cycleMonths: 24,
+          legalRefs: ['S.C. Code 1976, Section 59-17-10', 'S.C. Constitution, Article XI'],
+          authorityRefs: [],
+          paragraphs: [
+            { id: 'p1', heading: 'Purpose', text: 'To establish the legal status and corporate authority of the Consolidated School District of Aiken County under South Carolina law.' },
+            { id: 'p2', heading: 'Legal Authority', text: 'Aiken County Public Schools operates as a body politic and corporate governed by an elected Board of Education with authority to adopt policies, manage district property, and oversee public education across the county.' }
+          ],
+          versions: [{ label: 'Adopted 2024', date: '2024-06-11', kind: 'Published', note: 'Confirmed statutory citations.' }]
+        },
+        {
+          id: 'pol-acps-bgc',
+          number: 'BGC/BGD',
+          docType: 'Policy',
+          title: 'Policy Revision and Review / Board Review of Administrative Rules',
+          area: 'B: School Board Governance and Operations',
+          owner: 'Board of Education',
+          status: 'Published',
+          stage: 'published',
+          issued: '2018-08-14',
+          revised: '2025-02-11',
+          reviewed: '2026-02-10',
+          cycleMonths: 24,
+          legalRefs: ['S.C. Code 1976, Section 59-19-90'],
+          authorityRefs: [],
+          paragraphs: [
+            { id: 'p1', heading: 'Purpose', text: 'To establish a clear process for adopting, amending, and reviewing board policies and accompanying administrative rules.' },
+            { id: 'p2', heading: 'Two Reading Process', text: 'Substantive policy proposals require First Reading and Second Reading at two separate public meetings of the Aiken County Board of Education prior to final adoption.' }
+          ],
+          versions: [{ label: 'Revised Feb 2025', date: '2025-02-11', kind: 'Published', note: 'Clarified administrative rule notification.' }]
+        },
+        {
+          id: 'pol-acps-db',
+          number: 'DB',
+          docType: 'Policy',
+          title: 'Annual Budget',
+          area: 'D: Fiscal Management',
+          owner: 'Chief Financial Officer',
+          status: 'Published',
+          stage: 'published',
+          issued: '2017-04-11',
+          revised: '2025-05-13',
+          reviewed: '2026-05-01',
+          cycleMonths: 12,
+          legalRefs: ['S.C. Code 1976, Section 59-20-10 et seq.'],
+          authorityRefs: [],
+          paragraphs: [
+            { id: 'p1', heading: 'Purpose', text: 'To establish the fiscal planning calendar and public hearing requirements for the district annual operating budget.' },
+            { id: 'p2', heading: 'Public Hearing and Adoption', text: 'The Superintendent shall present a balanced draft operating budget to the Board each spring, followed by a publicized community hearing prior to final adoption before June 30.' }
+          ],
+          versions: [{ label: 'Revised May 2025', date: '2025-05-13', kind: 'Published', note: 'Aligned with state budget timeline.' }]
+        },
+        {
+          id: 'pol-acps-ecaf',
+          number: 'ECAF',
+          docType: 'Policy',
+          title: 'Video Monitoring',
+          area: 'E: Support Services',
+          owner: 'Executive Director of Technology',
+          status: 'Published',
+          stage: 'published',
+          issued: '2020-09-08',
+          revised: '2024-04-09',
+          reviewed: '2024-04-09',
+          cycleMonths: 24,
+          legalRefs: ['FERPA, 20 U.S.C. Section 1232g'],
+          authorityRefs: [],
+          paragraphs: [
+            { id: 'p1', heading: 'Purpose', text: 'To govern the placement, retention, and authorized access to video security recordings on school campuses and district transportation.' },
+            { id: 'p2', heading: 'Access and Retention', text: 'Video recordings are maintained for campus safety and reviewed only by authorized administrators or law enforcement in accordance with FERPA privacy protections.' }
+          ],
+          versions: [{ label: 'Revised Apr 2024', date: '2024-04-09', kind: 'Published', note: 'Updated bus camera retention window.' }]
+        },
+        {
+          id: 'pol-acps-gbebda',
+          number: 'GBEBDA*',
+          docType: 'Policy',
+          title: 'Criminal Record Checks',
+          area: 'G: Personnel',
+          owner: 'Chief Human Resources Officer',
+          status: 'Published',
+          stage: 'review',
+          issued: '2018-03-13',
+          revised: '2023-08-08',
+          reviewed: '2023-08-08',
+          cycleMonths: 24,
+          legalRefs: ['S.C. Code 1976, Section 59-19-117', 'SBOE R.43-58'],
+          authorityRefs: ['SC-59-19-117'],
+          paragraphs: [
+            { id: 'p1', heading: 'Purpose', text: 'To establish district specific criminal background screening requirements for all employees, contractors, and unsupervised volunteers.' },
+            { id: 'p2', heading: 'Screening Standard', text: 'The school district may obtain a state criminal record check within 30 days after employing a new teacher, administrator, or support staff member.' }
+          ],
+          versions: [{ label: 'Revised Aug 2023', date: '2023-08-08', kind: 'Published', note: 'Added contractor screening provision.' }]
+        },
+        {
+          id: 'pol-acps-jlcd',
+          number: 'JLCD',
+          docType: 'Policy',
+          title: 'Assisting Students with Medicines',
+          area: 'J: Students',
+          owner: 'Director of Student Services',
+          status: 'Published',
+          stage: 'published',
+          issued: '2019-10-08',
+          revised: '2026-10-30',
+          reviewed: '2026-10-30',
+          cycleMonths: 24,
+          legalRefs: ['S.C. Code 1976, Section 59-63-80', 'SCDOE Medication Guidelines'],
+          authorityRefs: ['SC-59-63-80'],
+          paragraphs: [
+            { id: 'p1', heading: 'Purpose', text: 'To establish safe procedures for assisting students who require medication during the school day or school sponsored activities.' },
+            { id: 'p2', heading: 'Authorization Required', text: 'School personnel shall administer prescription medication to a student only upon receipt of written authorization from both the parent or legal guardian and a licensed healthcare practitioner.' },
+            { id: 'p3', heading: 'Self Administration', text: 'Districts must permit students with an approved Individual Healthcare Plan to carry and self administer prescribed rescue medications such as asthma inhalers and epinephrine auto injectors.' }
+          ],
+          versions: [{ label: 'October 2026 Update', date: '2026-10-30', kind: 'Published', note: 'Updated emergency medication self carry rules.' }]
+        },
+        {
+          id: 'pol-acps-jlcd-r',
+          number: 'JLCD-R',
+          docType: 'AR',
+          parentCode: 'JLCD',
+          title: 'Assisting Students with Medicines (Administrative Rule)',
+          area: 'J: Students',
+          owner: 'Director of Student Services',
+          status: 'Published',
+          stage: 'published',
+          issued: '2019-10-08',
+          revised: '2026-10-30',
+          reviewed: '2026-10-30',
+          cycleMonths: 24,
+          legalRefs: ['Policy JLCD', 'S.C. Code 1976, Section 59-63-80'],
+          authorityRefs: ['SC-59-63-80'],
+          paragraphs: [
+            { id: 'p1', heading: 'Storage and Logging', text: 'All medications stored at school must be kept in a locked health room cabinet in original pharmacy labeled containers and logged in the student health system upon each administration.' }
+          ],
+          versions: [{ label: 'October 2026 Update', date: '2026-10-30', kind: 'Published', note: 'Companion administrative rule for Policy JLCD.' }]
+        },
+        {
+          id: 'pol-acps-jra',
+          number: 'JRA',
+          docType: 'Policy',
+          title: 'Student Records',
+          area: 'J: Students',
+          owner: 'Director of Student Services',
+          status: 'Published',
+          stage: 'published',
+          issued: '2018-05-08',
+          revised: '2025-07-15',
+          reviewed: '2026-01-20',
+          cycleMonths: 24,
+          legalRefs: ['FERPA, 20 U.S.C. Section 1232g', 'SBOE Regulation 43-231'],
+          authorityRefs: ['SC-R43-231'],
+          paragraphs: [
+            { id: 'p1', heading: 'Purpose', text: 'To protect the confidentiality of student education records and ensure parent and eligible student access rights.' },
+            { id: 'p2', heading: 'Record Inspection', text: 'Schools shall honor a parent or eligible student written request to inspect education records within 45 calendar days of receipt.' }
+          ],
+          versions: [{ label: 'Revised Jul 2025', date: '2025-07-15', kind: 'Published', note: 'Confirmed FERPA directory opt out language.' }]
+        },
+        {
+          id: 'pol-acps-jra-r',
+          number: 'JRA-R',
+          docType: 'AR',
+          parentCode: 'JRA',
+          title: 'Student Records (Administrative Rule)',
+          area: 'J: Students',
+          owner: 'Director of Student Services',
+          status: 'Published',
+          stage: 'published',
+          issued: '2018-05-08',
+          revised: '2025-07-15',
+          reviewed: '2026-01-20',
+          cycleMonths: 24,
+          legalRefs: ['Policy JRA'],
+          authorityRefs: [],
+          paragraphs: [
+            { id: 'p1', heading: 'Annual Notice Distribution', text: 'Each school shall publish the annual FERPA notice and directory information opt out form in the student handbook and parent portal at the beginning of each school year.' }
+          ],
+          versions: [{ label: 'Revised Jul 2025', date: '2025-07-15', kind: 'Published', note: 'Updated parent portal notice steps.' }]
+        },
+        {
+          id: 'pol-acps-kf',
+          number: 'KF',
+          docType: 'Policy',
+          title: 'Community Use of School Facilities',
+          area: 'K: School Community Home Relations',
+          owner: 'Chief Operations Officer',
+          status: 'Published',
+          stage: 'published',
+          issued: '2017-11-14',
+          revised: '2024-11-12',
+          reviewed: '2025-11-10',
+          cycleMonths: 24,
+          legalRefs: ['S.C. Code 1976, Section 59-19-90'],
+          authorityRefs: [],
+          paragraphs: [
+            { id: 'p1', heading: 'Purpose', text: 'To establish guidelines and fee schedules for community organizations requesting after hours use of district buildings and athletic venues.' },
+            { id: 'p2', heading: 'Priority and Insurance', text: 'District instructional and extracurricular programs hold first priority. External groups must submit a facility use contract and certificate of liability insurance at least 14 days prior to the event.' }
+          ],
+          versions: [{ label: 'Revised Nov 2024', date: '2024-11-12', kind: 'Published', note: 'Updated fee tiers.' }]
+        },
+        {
+          id: 'pol-acps-kf-e',
+          number: 'KF-E',
+          docType: 'FILE',
+          parentCode: 'KF',
+          title: 'School Facility Rental Contract (Exhibit)',
+          area: 'K: School Community Home Relations',
+          owner: 'Chief Operations Officer',
+          status: 'Published',
+          stage: 'published',
+          issued: '2017-11-14',
+          revised: '2024-11-12',
+          reviewed: '2025-11-10',
+          cycleMonths: 24,
+          legalRefs: ['Policy KF'],
+          authorityRefs: [],
+          paragraphs: [
+            { id: 'p1', heading: 'Contract Terms', text: 'Standard rental agreement exhibit specifying custodial coverage, gym and auditorium rates, indemnification clauses, and building supervision rules.' }
+          ],
+          versions: [{ label: 'Revised Nov 2024', date: '2024-11-12', kind: 'Published', note: 'Updated custodial hourly rate.' }]
+        }
+      ],
+      revisions: [
+        {
+          id: 'rev-acps-1',
+          policyId: 'pol-acps-gbebda',
+          title: 'SC Code 59-19-117 Pre Employment Screening Alignment',
+          status: 'In Review',
+          requestedBy: 'Chief Human Resources Officer',
+          due: '2027-01-20',
+          updated: '2026-12-06T14:00:00Z',
+          trackChanges: true,
+          reviewers: ['Chief Human Resources Officer', 'District Legal Counsel'],
+          signoffs: {
+            owner: { by: 'Chief Human Resources Officer', date: '2026-12-05', note: 'Aligned with SC Code 59-19-117.' }
+          },
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Purpose',
+              baseText: 'To establish district specific criminal background screening requirements for all employees, contractors, and unsupervised volunteers.',
+              text: 'To establish district specific criminal background screening requirements for all employees, contractors, and unsupervised volunteers.'
+            },
+            {
+              id: 'p2',
+              heading: 'Screening Standard',
+              baseText: 'The school district may obtain a state criminal record check within 30 days after employing a new teacher, administrator, or support staff member.',
+              text: 'The school district shall obtain a state and federal fingerprint criminal record check prior to employing any new teacher, administrator, or support staff member.'
+            }
+          ],
+          changes: [
+            {
+              id: 'chg-acps-1',
+              paraId: 'p2',
+              category: 'SC State Board alignment',
+              author: 'Chief Human Resources Officer',
+              at: '2026-12-05T10:30:00Z',
+              oldText: 'The school district may obtain a state criminal record check within 30 days after employing a new teacher, administrator, or support staff member.',
+              newText: 'The school district shall obtain a state and federal fingerprint criminal record check prior to employing any new teacher, administrator, or support staff member.',
+              rationale: 'Resolves conflict with SC Code 59-19-117 (mandatory prior to employment, not optional within 30 days).',
+              decision: 'pending',
+              decidedBy: '',
+              decidedAt: ''
+            }
+          ],
+          comments: []
+        }
+      ],
+      reviews: [
+        {
+          id: 'rc-acps-2026',
+          name: '2026 Board Policy Manual Annual Review',
+          type: 'Compliance Review',
+          requestedBy: 'Superintendent',
+          due: '2027-02-15',
+          status: 'Active',
+          items: [
+            { policyId: 'pol-acps-gbebda', reviewer: 'Chief Human Resources Officer', status: 'Changes Drafted', notes: 'Aligned GBEBDA* with SC Code 59-19-117.' },
+            { policyId: 'pol-acps-jlcd', reviewer: 'Director of Student Services', status: 'Done', notes: 'Published October 30, 2026 update.' }
+          ]
+        }
+      ],
+      topicMatrix: [
+        {
+          id: 'tm-acps-1',
+          topic: 'Criminal Background Screening',
+          authoritySummary: 'SC-59-19-117: Mandatory state and federal fingerprint check prior to employment.',
+          policyId: 'pol-acps-gbebda',
+          redundant: 'No',
+          authorityRequiresLocal: 'Yes',
+          needsUpdate: 'Yes',
+          assignedTo: 'Chief Human Resources Officer',
+          due: '2027-01-20',
+          status: 'In Progress'
+        },
+        {
+          id: 'tm-acps-2',
+          topic: 'Student Medications & IHP',
+          authoritySummary: 'SC-59-63-80: Written parent and prescriber authorization; self carry for approved IHPs.',
+          policyId: 'pol-acps-jlcd',
+          redundant: 'No',
+          authorityRequiresLocal: 'Yes',
+          needsUpdate: 'No',
+          assignedTo: 'Director of Student Services',
+          due: '2026-10-30',
+          status: 'Complete'
+        }
+      ],
+      changeLog: [
+        {
+          id: 'cl-acps-1',
+          date: '2026-10-30',
+          source: 'Aiken County Board Policy Manual',
+          docId: 'pol-acps-jlcd',
+          title: 'Policy JLCD: Assisting Students with Medicines',
+          kind: 'Updated',
+          oldText: 'Students may carry asthma inhalers with principal permission.',
+          newText: 'Districts must permit students with an approved Individual Healthcare Plan to carry and self administer prescribed rescue medications such as asthma inhalers and epinephrine auto injectors.'
+        }
+      ],
+      users: [
+        { id: 'u-acps-admin', name: 'District Policy Administrator', title: 'Office of the Superintendent', role: 'Super Administrator', canEdit: true, granted: '2026-01-10' },
+        { id: 'u-acps-hr', name: 'Chief Human Resources Officer', title: 'Human Resources', role: 'Policy Owner', canEdit: true, granted: '2026-01-10' },
+        { id: 'u-acps-pub', name: 'Community Member', title: 'Public Reader', role: 'Viewer', canEdit: false, granted: '2026-01-10' }
+      ],
+      activeUserId: 'u-acps-admin',
+      activity: [
+        { id: 'act-acps-1', at: '2026-12-05T10:30:00Z', by: 'Chief Human Resources Officer', kind: 'Revision', text: 'Proposed SC State Board alignment edit on Policy GBEBDA* Criminal Record Checks.' },
+        { id: 'act-acps-2', at: '2026-10-30T16:00:00Z', by: 'District Policy Administrator', kind: 'Published', text: 'Published October 2026 update to Policy JLCD and AR JLCD-R.' }
+      ]
+    };
+  }
+
   return {
+    aiken: buildAikenPreset,
     k12: buildK12Preset,
     higher_ed: buildHigherEdPreset,
     blank: buildBlankPreset

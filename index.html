@@ -6,40 +6,57 @@
   <title>Open Policy Library</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
+  <div class="public-exit-bar" id="public-exit-bar" hidden>
+    <div class="wrap">
+      <span id="public-banner-note">Viewing Branded Public Policy Portal</span>
+      <button type="button" id="exit-public-btn">Return to Admin Workspace</button>
+    </div>
+  </div>
+
+  <div class="brand-banner" id="brand-banner" hidden>
+    <div class="wrap brand-banner-inner" id="brand-banner-inner"></div>
+  </div>
+
   <header class="site-head">
     <div class="wrap app-bar">
       <a class="brand" href="#leadership" id="brand-link">
         <div class="brand-mark" id="brand-mark">PL</div>
+        <img class="brand-logo-img-sm" id="brand-logo-sm" alt="Institution logo" hidden>
         <div class="brand-text">
           <span class="brand-name" id="brand-name">Open Policy Library</span>
           <span class="brand-sub" id="brand-sub">Policy Lifecycle and Alignment</span>
         </div>
       </a>
 
-      <nav class="app-tabs" id="main-tabs" aria-label="Primary Sections"></nav>
+      <nav class="app-tabs admin-only" id="main-tabs" aria-label="Primary Sections"></nav>
 
-      <div class="header-tools">
+      <div class="header-tools admin-only">
         <label class="small muted" for="preset-switcher" hidden>Institution Preset</label>
         <select id="preset-switcher" class="preset-select" aria-label="Switch institution preset">
+          <option value="aiken">Demo: Aiken County Public Schools (Branded K12)</option>
           <option value="k12">Demo: Oakhaven County Schools (K12)</option>
           <option value="higher_ed">Demo: Crestview State University (Higher Ed)</option>
           <option value="blank">Start Blank / Custom Institution</option>
         </select>
+        <button type="button" class="btn outlined sm" id="public-preview-btn" title="Preview branded public policy manual">Public Portal</button>
         <button type="button" class="role-chip" id="user-switcher-btn" title="Switch active role or view activity">
           <span id="active-user-label">Administrator</span>
         </button>
       </div>
     </div>
-    <nav class="subnav" id="subnav-wrap" aria-label="Section Pages" hidden>
+    <nav class="subnav admin-only" id="subnav-wrap" aria-label="Section Pages" hidden>
       <div class="wrap subnav-inner" id="subnav"></div>
     </nav>
   </header>
 
   <main class="wrap" id="app-main">
+    <!-- 0. Branded Public Policy Manual (BoardPolicyOnline style) -->
+    <section class="view" id="manual" hidden></section>
+
     <!-- 1. Dashboard -->
     <section class="view" id="leadership" hidden></section>
 

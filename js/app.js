@@ -25,6 +25,12 @@
   const UI = {
     view: 'leadership',
     id: null,
+    publicMode: false,
+    manualTab: 'contents',
+    manualQ: '',
+    manualPolicyId: null,
+    manualFavorites: [],
+    manualExpandAll: true,
     regFilter: { q: '', area: '', status: '', stage: '', due: '' },
     alignFilter: { q: '', verdict: '' },
     draftFilter: { q: '', kind: '', showClosed: false },
@@ -240,11 +246,12 @@
     const pendingChanges = (STATE.revisions || []).reduce((acc, r) => acc + (r.changes || []).filter(c => c.decision === 'pending').length, 0);
     return [
       { label: 'Dashboard', pages: [['leadership', 'Dashboard'], ['activity', 'Activity Log']] },
+      { label: 'Public Manual', pages: [['manual', 'Branded Public Manual']] },
       { label: 'Policies', count: (STATE.policies || []).length, pages: [['register', 'All Policies']] },
       { label: 'Search', pages: [['ask', 'Ask a Question'], ['search', 'Search Text'], ['browse', 'Browse Documents'], ['changes', 'What Changed']] },
       { label: authLabel + ' Alignment', count: pendingChanges || null, pages: [['alignment', authLabel + ' Alignment'], ['topicmatrix', 'Topic Matrix & Review'], ['bulkdecide', 'Decide Pending Changes']] },
       { label: 'Revisions', count: openRevs || null, pages: [['drafts', 'Revisions & Review Cycles']] },
-      { label: 'Setup & Import', pages: [['setup', 'Institution Setup & Import'], ['access', 'Access & Roles']] },
+      { label: 'Setup & Branding', pages: [['setup', 'Branding, Setup & Import'], ['access', 'Access & Roles']] },
       { label: 'How It Works', pages: [['lifecycle', 'How a Policy Moves'], ['guide', 'Directions']] }
     ];
   }
@@ -256,13 +263,83 @@
     review: 'drafts'
   };
 
+  function fontStack(name) {
+    if (name === 'Assistant') return '"Assistant", system-ui, sans-serif';
+    if (name === 'Arial') return 'Arial, Helvetica, sans-serif';
+    if (name === 'Georgia') return 'Georgia, "Times New Roman", serif';
+    if (name === 'System UI') return 'system-ui, -apple-system, "Segoe UI", sans-serif';
+    return '"Roboto", system-ui, -apple-system, "Segoe UI", sans-serif';
+  }
+
+  function getBranding() {
+    const inst = STATE.institution;
+    const b = inst.branding || {};
+    return {
+      logoUrl: b.logoUrl || '',
+      logoLinkUrl: b.logoLinkUrl || inst.publicPortalUrl || '',
+      headerStyle: b.headerStyle || 'compact',
+      bannerCentered: b.bannerCentered !== false,
+      headerBg: b.headerBg || '#F0F4F9',
+      headerFg: b.headerFg || '#1F1F1F',
+      uiFont: b.uiFont || 'Roboto',
+      docFont: b.docFont || 'Roboto',
+      footerText: b.footerText || (inst.name + ' Policy Library (' + inst.type + ')'),
+      accessibilityUrl: b.accessibilityUrl || '',
+      contactText: b.contactText || ('Questions regarding policies may be directed to ' + inst.governingBody + '.')
+    };
+  }
+
   function applyBrand() {
     const inst = STATE.institution;
+    const b = getBranding();
     document.documentElement.style.setProperty('--md-primary', inst.accentColor || '#0B57D0');
-    $('brand-mark').textContent = (inst.shortName || inst.name.slice(0, 2)).slice(0, 4).toUpperCase();
+    document.documentElement.style.setProperty('--header-bg', b.headerBg);
+    document.documentElement.style.setProperty('--header-fg', b.headerFg);
+    document.documentElement.style.setProperty('--brand-font', fontStack(b.uiFont));
+    document.documentElement.style.setProperty('--doc-font', fontStack(b.docFont));
+
+    document.body.classList.toggle('public-mode', !!UI.publicMode);
+    $('public-exit-bar').hidden = !UI.publicMode;
+    $('public-banner-note').textContent = 'Viewing Branded Public Policy Portal: ' + inst.name;
+
+    // Top Brand Banner (shown in Banner style or Public Portal mode)
+    const banner = $('brand-banner');
+    const bannerInner = $('brand-banner-inner');
+    const showBanner = b.headerStyle === 'banner' || UI.publicMode;
+    banner.hidden = !showBanner;
+    banner.classList.toggle('centered', !!b.bannerCentered);
+    if (showBanner) {
+      const logoNode = b.logoUrl
+        ? h('img', { src: b.logoUrl, alt: inst.name + ' logo' })
+        : h('div', { style: 'display:flex;align-items:center;gap:12px' },
+            h('div', { class: 'brand-mark' }, (inst.shortName || inst.name.slice(0, 2)).slice(0, 4).toUpperCase()),
+            h('div', {},
+              h('div', { style: 'font-size:1.35rem;font-weight:700;line-height:1.2' }, inst.name),
+              h('div', { style: 'font-size:0.85rem;opacity:0.85' }, inst.governingBody + ' Policy Manual')
+            )
+          );
+      const wrapLink = b.logoLinkUrl
+        ? h('a', { class: 'brand-banner-logo', href: b.logoLinkUrl, target: '_blank', rel: 'noopener noreferrer' }, logoNode)
+        : h('div', { class: 'brand-banner-logo' }, logoNode);
+      bannerInner.replaceChildren(wrapLink);
+    }
+
+    // Compact App Bar Logo
+    const mark = $('brand-mark');
+    const smImg = $('brand-logo-sm');
+    if (b.logoUrl && !showBanner) {
+      mark.hidden = true;
+      smImg.src = b.logoUrl;
+      smImg.hidden = false;
+    } else {
+      smImg.hidden = true;
+      mark.hidden = false;
+      mark.textContent = (inst.shortName || inst.name.slice(0, 2)).slice(0, 4).toUpperCase();
+    }
+
     $('brand-name').textContent = inst.name;
     $('brand-sub').textContent = inst.type + ' | Policy Library';
-    $('foot-left').textContent = inst.name + ' Policy Library (' + inst.type + ')';
+    $('foot-left').textContent = b.footerText;
     document.title = inst.name + ' | Policy Library';
     const sw = $('preset-switcher');
     if (sw && STATE.presetId) sw.value = STATE.presetId;
@@ -304,6 +381,7 @@
   function go(view, id) {
     UI.view = view;
     UI.id = id || null;
+    if (view === 'manual' && id) UI.manualPolicyId = id;
     const targetHash = id ? '#' + view + '/' + encodeURIComponent(id) : '#' + view;
     if (location.hash !== targetHash) history.replaceState(null, '', targetHash);
     render();
@@ -317,6 +395,7 @@
       sec.hidden = sec.id !== UI.view;
     }
     const map = {
+      manual: renderManual,
       leadership: renderDashboard,
       register: renderRegister,
       policy: renderPolicyDetail,
@@ -339,6 +418,235 @@
     };
     const fn = map[UI.view] || renderDashboard;
     fn();
+  }
+
+  /* ================================================================
+     0. BRANDED PUBLIC POLICY MANUAL (BoardPolicyOnline Style)
+     ================================================================ */
+  function renderManual() {
+    const root = $('manual');
+    const inst = STATE.institution;
+    const b = getBranding();
+    const published = (STATE.policies || []).filter(p => p.status !== 'Withdrawn');
+    const areas = [...new Set([...(inst.areas || []), ...published.map(p => p.area)])];
+    const selected = UI.manualPolicyId ? published.find(p => p.id === UI.manualPolicyId) : null;
+    const flatOrdered = [];
+    for (const area of areas) {
+      for (const p of published.filter(x => x.area === area)) flatOrdered.push(p);
+    }
+
+    const searchInput = h('input', {
+      type: 'search',
+      placeholder: 'Quick Search...',
+      value: UI.manualQ,
+      oninput: e => {
+        UI.manualQ = e.target.value;
+        if (UI.manualQ.trim()) UI.manualTab = 'search';
+        renderManual();
+      }
+    });
+
+    // Sidebar Content by Tab
+    let treeBody = null;
+    if (UI.manualTab === 'search') {
+      const hits = UI.manualQ.trim() ? E.searchCorpus(UI.manualQ, { policies: published, authorities: [] }) : [];
+      treeBody = h('div', { class: 'manual-tree' },
+        hits.length ? hits.map(hit =>
+          h('button', {
+            type: 'button',
+            class: 'tree-item' + (selected && selected.id === hit.docId ? ' active' : ''),
+            style: 'width:100%;flex-direction:column;gap:2px;margin-bottom:4px',
+            onclick: () => { UI.manualPolicyId = hit.docId; renderManual(); }
+          },
+            h('div', {}, h('span', { class: 'tree-code' }, hit.code + ' '), hit.title),
+            h('div', { class: 'small muted', style: 'font-size:0.75rem' }, hit.heading)
+          )
+        ) : h('p', { class: 'small muted', style: 'padding:12px' }, UI.manualQ ? 'No matching policies found.' : 'Type keywords above to search the manual.')
+      );
+    } else if (UI.manualTab === 'favorites') {
+      const favs = published.filter(p => UI.manualFavorites.includes(p.id));
+      treeBody = h('div', { class: 'manual-tree' },
+        favs.length ? favs.map(p =>
+          h('button', {
+            type: 'button',
+            class: 'tree-item' + (selected && selected.id === p.id ? ' active' : ''),
+            style: 'width:100%',
+            onclick: () => { UI.manualPolicyId = p.id; renderManual(); }
+          }, h('span', { class: 'tree-code' }, p.number), h('span', {}, p.title))
+        ) : h('p', { class: 'small muted', style: 'padding:12px' }, 'No favorite policies yet. Open any policy and click Favorite to bookmark it here.')
+      );
+    } else {
+      treeBody = h('div', { class: 'manual-tree' },
+        areas.map(area => {
+          const list = published.filter(p => p.area === area);
+          if (!list.length) return null;
+          return h('details', { class: 'tree-group', open: UI.manualExpandAll },
+            h('summary', {}, h('span', {}, area), h('span', { class: 'small muted' }, list.length)),
+            h('div', { class: 'tree-items' }, list.map(p => {
+              const isNested = !!p.parentCode || p.docType === 'AR' || p.docType === 'FILE';
+              const prefix = p.docType ? (p.docType + ' ') : '';
+              return h('button', {
+                type: 'button',
+                class: 'tree-item' + (isNested ? ' nested' : '') + (selected && selected.id === p.id ? ' active' : ''),
+                onclick: () => { UI.manualPolicyId = p.id; renderManual(); }
+              }, h('span', { class: 'tree-code' }, prefix + p.number), h('span', {}, p.title));
+            }))
+          );
+        }).filter(Boolean)
+      );
+    }
+
+    const sidebar = h('aside', { class: 'manual-sidebar', 'aria-label': 'Policy Manual Navigation' },
+      h('div', { class: 'manual-search-box' },
+        searchInput,
+        h('button', { type: 'button', class: 'btn filled sm', onclick: () => { UI.manualTab = 'search'; renderManual(); } }, 'Search')
+      ),
+      h('div', { class: 'manual-tabs' },
+        ['contents', 'search', 'favorites'].map(tab =>
+          h('button', {
+            type: 'button',
+            class: 'manual-tab' + (UI.manualTab === tab ? ' active' : ''),
+            onclick: () => { UI.manualTab = tab; renderManual(); }
+          }, tab === 'favorites' ? ('Favorites (' + UI.manualFavorites.length + ')') : tab)
+        )
+      ),
+      UI.manualTab === 'contents' ? h('div', { class: 'manual-tree-controls' },
+        h('button', { type: 'button', class: 'btn text sm', onclick: () => { UI.manualExpandAll = true; renderManual(); } }, 'Expand All'),
+        h('button', { type: 'button', class: 'btn text sm', onclick: () => { UI.manualExpandAll = false; renderManual(); } }, 'Collapse All')
+      ) : null,
+      treeBody,
+      h('div', { style: 'padding:10px 12px;border-top:1px solid var(--md-outline-variant);background:var(--md-surface-container-low)' },
+        h('button', {
+          type: 'button', class: 'btn outlined sm', style: 'width:100%',
+          onclick: () => { UI.manualPolicyId = null; renderManual(); }
+        }, 'Recent Revisions & Home')
+      )
+    );
+
+    // Right Pane: Reader or Landing Page
+    const curIdx = selected ? flatOrdered.findIndex(p => p.id === selected.id) : -1;
+    const isFav = selected && UI.manualFavorites.includes(selected.id);
+
+    const toolbar = h('div', { class: 'doc-toolbar' },
+      h('div', { class: 'doc-toolbar-group' },
+        h('button', { type: 'button', class: 'btn text sm', onclick: () => { UI.manualPolicyId = null; renderManual(); } }, 'Home'),
+        selected ? h('button', {
+          type: 'button',
+          class: 'btn ' + (isFav ? 'tonal' : 'text') + ' sm',
+          onclick: () => {
+            if (isFav) UI.manualFavorites = UI.manualFavorites.filter(x => x !== selected.id);
+            else UI.manualFavorites.push(selected.id);
+            renderManual();
+          }
+        }, isFav ? 'Favorited' : 'Favorite') : null,
+        selected ? h('button', {
+          type: 'button', class: 'btn text sm',
+          onclick: () => {
+            const link = location.origin + location.pathname + '#manual/' + encodeURIComponent(selected.id);
+            if (navigator.clipboard) navigator.clipboard.writeText(link).catch(() => {});
+            toast('Copied direct policy link');
+          }
+        }, 'Copy Link') : null,
+        h('button', { type: 'button', class: 'btn text sm', onclick: () => window.print() }, 'Print / PDF')
+      ),
+      h('div', { class: 'doc-toolbar-group' },
+        selected ? h('button', {
+          type: 'button', class: 'btn outlined sm', disabled: curIdx <= 0,
+          onclick: () => { if (curIdx > 0) { UI.manualPolicyId = flatOrdered[curIdx - 1].id; renderManual(); } }
+        }, 'Previous') : null,
+        selected ? h('button', {
+          type: 'button', class: 'btn outlined sm', disabled: curIdx < 0 || curIdx >= flatOrdered.length - 1,
+          onclick: () => { if (curIdx < flatOrdered.length - 1) { UI.manualPolicyId = flatOrdered[curIdx + 1].id; renderManual(); } }
+        }, 'Next') : null,
+        !UI.publicMode ? h('button', {
+          type: 'button', class: 'btn filled sm',
+          onclick: () => { UI.publicMode = true; render(); }
+        }, 'Preview Public Portal') : null
+      )
+    );
+
+    let readerBody = null;
+    let breadcrumb = inst.name.toUpperCase() + ' POLICY MANUAL';
+
+    if (selected) {
+      breadcrumb += '  |  ' + selected.area + '  |  ' + (selected.docType ? selected.docType + ' ' : '') + selected.number;
+      const companions = published.filter(x => x.parentCode === selected.number || (selected.parentCode && x.number === selected.parentCode));
+      readerBody = h('div', { class: 'manual-doc-body' },
+        h('div', { style: 'border-bottom:2px solid var(--md-primary);padding-bottom:10px' },
+          h('div', { class: 'small muted', style: 'font-weight:600;text-transform:uppercase;letter-spacing:0.04em' }, selected.area),
+          h('h2', { style: 'margin-top:4px' }, (selected.docType ? selected.docType + ' ' : '') + selected.number + ' ' + selected.title),
+          h('div', { class: 'small muted', style: 'margin-top:6px' },
+            'Issued: ' + niceDate(selected.issued) + '  |  Last Revised: ' + niceDate(selected.revised) + '  |  Last Reviewed: ' + niceDate(selected.reviewed)
+          )
+        ),
+        ...(selected.paragraphs || []).map(para =>
+          h('div', {},
+            h('h3', { style: 'font-size:1rem;margin-bottom:4px' }, para.heading),
+            h('p', { style: 'white-space:pre-wrap' }, para.text)
+          )
+        ),
+        companions.length ? h('div', { class: 'legal-refs-box' },
+          h('strong', {}, 'Related Administrative Rules & Exhibits: '),
+          h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:6px' }, companions.map(cp =>
+            h('button', {
+              type: 'button', class: 'cite-chip',
+              onclick: () => { UI.manualPolicyId = cp.id; renderManual(); }
+            }, (cp.docType ? cp.docType + ' ' : '') + cp.number + ': ' + cp.title)
+          ))
+        ) : null,
+        (selected.legalRefs && selected.legalRefs.length) ? h('div', { class: 'legal-refs-box' },
+          h('strong', {}, 'Legal References:'),
+          h('ul', { style: 'margin:6px 0 0 18px;padding:0' }, selected.legalRefs.map(lr => h('li', {}, lr)))
+        ) : null,
+        !UI.publicMode ? h('div', { class: 'no-print', style: 'padding-top:10px;border-top:1px solid var(--md-outline-variant);display:flex;gap:8px' },
+          h('button', { type: 'button', class: 'btn outlined sm', onclick: () => go('policy', selected.id) }, 'Open in Admin Register'),
+          canEdit() ? h('button', { type: 'button', class: 'btn tonal sm', onclick: () => startRevisionForPolicy(selected) }, 'Start Tracked Revision') : null
+        ) : null
+      );
+    } else {
+      const recentLogs = (STATE.changeLog || []).slice(0, 5);
+      readerBody = h('div', { class: 'manual-doc-body' },
+        h('h2', {}, inst.name + ' Policy Manual'),
+        h('p', {}, 'Welcome to the official online policy manual for ' + inst.name + ', maintained under the authority of ' + inst.governingBody + '.'),
+        h('div', { class: 'grid-2', style: 'gap:14px;margin-top:6px' },
+          h('div', { class: 'legal-refs-box' },
+            h('h3', { style: 'margin-bottom:6px' }, 'Navigation & Search'),
+            h('p', { class: 'small muted' }, 'Browse policy sections in the left contents tree, filter by keyword using Quick Search, or bookmark policies into Favorites.')
+          ),
+          h('div', { class: 'legal-refs-box' },
+            h('h3', { style: 'margin-bottom:6px' }, 'Questions or Comments'),
+            h('p', { class: 'small muted' }, b.contactText)
+          )
+        ),
+        h('div', { style: 'margin-top:8px' },
+          h('h3', { style: 'margin-bottom:8px' }, 'Recent Modifications'),
+          recentLogs.length ? recentLogs.map(cl =>
+            h('div', { style: 'padding:8px 0;border-bottom:1px solid var(--md-outline-variant);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap' },
+              h('div', {},
+                h('span', { class: 'pill ok', style: 'margin-right:8px' }, niceDate(cl.date)),
+                h('a', {
+                  href: '#manual/' + cl.docId,
+                  onclick: e => { e.preventDefault(); if (policyById(cl.docId)) { UI.manualPolicyId = cl.docId; renderManual(); } }
+                }, cl.title)
+              ),
+              h('span', { class: 'small muted' }, cl.kind)
+            )
+          ) : h('p', { class: 'small muted' }, 'No recent modifications recorded yet.')
+        )
+      );
+    }
+
+    const reader = h('div', { class: 'manual-reader' },
+      toolbar,
+      h('div', { class: 'doc-breadcrumb' }, breadcrumb),
+      readerBody
+    );
+
+    root.replaceChildren(h('div', { class: 'manual-layout' }, sidebar, reader));
+    if (UI.manualTab === 'search' && UI.manualQ) {
+      searchInput.focus();
+      searchInput.setSelectionRange(UI.manualQ.length, UI.manualQ.length);
+    }
   }
 
   /* ================================================================
@@ -1678,9 +1986,148 @@
             toast('Saved institution settings');
           }
         }, 'Save Institution Settings'),
-        h('button', { type: 'button', class: 'btn outlined', onclick: () => switchPreset('k12') }, 'Load K12 Demo'),
+        h('button', { type: 'button', class: 'btn outlined', onclick: () => switchPreset('aiken') }, 'Load Aiken Branded Demo'),
+        h('button', { type: 'button', class: 'btn outlined', onclick: () => switchPreset('k12') }, 'Load Oakhaven K12 Demo'),
         h('button', { type: 'button', class: 'btn outlined', onclick: () => switchPreset('higher_ed') }, 'Load Higher Ed Demo'),
         h('button', { type: 'button', class: 'btn text', onclick: () => switchPreset('blank') }, 'Reset to Blank')
+      )
+    );
+
+    // Branding Studio & Uploadable Brand Package Card
+    const b = getBranding();
+    const logoUrlIn = h('input', { value: b.logoUrl.startsWith('data:') ? '(Uploaded inline logo image)' : b.logoUrl, placeholder: 'https://example.org/logo.png or upload image below' });
+    let pendingLogoData = b.logoUrl;
+    const logoFileIn = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/svg+xml,image/webp', hidden: true });
+    logoFileIn.addEventListener('change', () => {
+      const f = logoFileIn.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        pendingLogoData = String(reader.result || '');
+        logoUrlIn.value = '(Uploaded: ' + f.name + ')';
+        toast('Loaded logo image: ' + f.name + '. Click Save Branding to apply.');
+      };
+      reader.readAsDataURL(f);
+      logoFileIn.value = '';
+    });
+
+    const logoLinkIn = h('input', { value: b.logoLinkUrl, placeholder: 'https://www.yourdomain.edu' });
+    const headerStyleIn = h('select', {},
+      h('option', { value: 'banner', selected: b.headerStyle === 'banner' }, 'Branded Top Banner (BoardPolicyOnline Style)'),
+      h('option', { value: 'compact', selected: b.headerStyle !== 'banner' }, 'Compact Material App Bar')
+    );
+    const centeredIn = h('select', {},
+      h('option', { value: 'true', selected: b.bannerCentered }, 'Centered Logo Banner'),
+      h('option', { value: 'false', selected: !b.bannerCentered }, 'Left Aligned Banner')
+    );
+    const headerBgIn = h('input', { type: 'color', value: b.headerBg || '#C0C0C0', style: 'height:42px;padding:2px 6px' });
+    const headerFgIn = h('input', { type: 'color', value: b.headerFg || '#1F1F1F', style: 'height:42px;padding:2px 6px' });
+    const uiFontIn = h('select', {}, ['Roboto', 'Assistant', 'System UI', 'Georgia'].map(fn => h('option', { value: fn, selected: b.uiFont === fn }, fn)));
+    const docFontIn = h('select', {}, ['Roboto', 'Arial', 'Georgia', 'Assistant'].map(fn => h('option', { value: fn, selected: b.docFont === fn }, fn)));
+    const footerIn = h('input', { value: b.footerText, placeholder: 'Footer copyright or manual title' });
+    const contactIn = h('input', { value: b.contactText, placeholder: 'Contact note shown on Public Manual home page' });
+
+    const brandPkgIn = h('input', { type: 'file', accept: '.json', hidden: true });
+    brandPkgIn.addEventListener('change', async () => {
+      const f = brandPkgIn.files[0];
+      if (!f) return;
+      try {
+        const pkg = JSON.parse(await f.text());
+        if (pkg.name) inst.name = pkg.name;
+        if (pkg.shortName) inst.shortName = pkg.shortName;
+        if (pkg.type) inst.type = pkg.type;
+        if (pkg.accentColor) inst.accentColor = pkg.accentColor;
+        if (pkg.governingBody) inst.governingBody = pkg.governingBody;
+        if (Array.isArray(pkg.areas) && pkg.areas.length) inst.areas = pkg.areas;
+        if (pkg.branding) inst.branding = Object.assign({}, inst.branding || {}, pkg.branding);
+        saveState('Imported Brand Package JSON (' + f.name + ')', 'Branding');
+        applyBrand();
+        render();
+        toast('Applied Brand Package: ' + inst.name);
+      } catch (err) {
+        toast('Invalid brand package JSON: ' + err.message);
+      }
+      brandPkgIn.value = '';
+    });
+
+    const brandingCard = h('div', { class: 'panel' },
+      h('div', { class: 'panel-head' },
+        h('div', {},
+          h('h3', {}, 'White Label Branding & District Brand Package'),
+          h('p', {}, 'Upload your institution logo, match your official colors and typography, or drop in a reusable Brand Package JSON file.')
+        ),
+        h('button', {
+          type: 'button', class: 'btn tonal sm',
+          onclick: () => { UI.publicMode = true; go('manual'); }
+        }, 'Preview Branded Public Portal')
+      ),
+      h('div', { class: 'grid-2', style: 'gap:12px' },
+        h('div', { class: 'field' }, h('label', {}, 'Logo Image URL (or Upload Below)'), logoUrlIn),
+        h('div', { class: 'field' }, h('label', {}, 'Logo Click Destination URL'), logoLinkIn),
+        h('div', { class: 'field' }, h('label', {}, 'Header Layout Style'), headerStyleIn),
+        h('div', { class: 'field' }, h('label', {}, 'Banner Alignment'), centeredIn),
+        h('div', { class: 'field' }, h('label', {}, 'Header Banner Background Color'), headerBgIn),
+        h('div', { class: 'field' }, h('label', {}, 'Header Banner Text Color'), headerFgIn),
+        h('div', { class: 'field' }, h('label', {}, 'Interface Font'), uiFontIn),
+        h('div', { class: 'field' }, h('label', {}, 'Policy Document Font'), docFontIn),
+        h('div', { class: 'field' }, h('label', {}, 'Custom Footer Text'), footerIn),
+        h('div', { class: 'field' }, h('label', {}, 'Public Manual Contact Note'), contactIn)
+      ),
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
+        h('button', {
+          type: 'button', class: 'btn filled',
+          onclick: () => {
+            const typed = logoUrlIn.value.trim();
+            const finalLogo = typed.startsWith('(Uploaded') ? pendingLogoData : typed;
+            inst.branding = {
+              logoUrl: finalLogo,
+              logoLinkUrl: logoLinkIn.value.trim(),
+              headerStyle: headerStyleIn.value,
+              bannerCentered: centeredIn.value === 'true',
+              headerBg: headerBgIn.value,
+              headerFg: headerFgIn.value,
+              uiFont: uiFontIn.value,
+              docFont: docFontIn.value,
+              footerText: footerIn.value.trim() || (inst.name + ' Policy Library'),
+              accessibilityUrl: b.accessibilityUrl || '',
+              contactText: contactIn.value.trim()
+            };
+            saveState('Updated institutional branding for ' + inst.name, 'Branding');
+            applyBrand();
+            toast('Saved branding settings');
+          }
+        }, 'Save Branding'),
+        h('button', { type: 'button', class: 'btn outlined sm', onclick: () => logoFileIn.click() }, 'Upload Logo (PNG / SVG / JPG)'),
+        h('button', {
+          type: 'button', class: 'btn text sm',
+          onclick: () => {
+            pendingLogoData = '';
+            logoUrlIn.value = '';
+            if (inst.branding) inst.branding.logoUrl = '';
+            applyBrand();
+            toast('Cleared logo image');
+          }
+        }, 'Clear Logo'),
+        h('button', {
+          type: 'button', class: 'btn tonal sm',
+          onclick: () => {
+            const pkg = {
+              schema: 'open-policy-brand-package-v1',
+              name: inst.name,
+              shortName: inst.shortName,
+              type: inst.type,
+              accentColor: inst.accentColor,
+              governingBody: inst.governingBody,
+              areas: inst.areas,
+              branding: getBranding()
+            };
+            downloadFile((inst.shortName || 'brand').toLowerCase() + '_brand_package.json', JSON.stringify(pkg, null, 2), 'application/json');
+            toast('Exported reusable Brand Package JSON');
+          }
+        }, 'Export Brand Package (.json)'),
+        h('button', { type: 'button', class: 'btn outlined sm', onclick: () => brandPkgIn.click() }, 'Import Brand Package (.json)'),
+        logoFileIn,
+        brandPkgIn
       )
     );
 
@@ -1829,10 +2276,11 @@
     root.replaceChildren(
       h('div', { class: 'view-head' },
         h('div', { class: 'text' },
-          h('h2', {}, 'Institution Setup & Importer'),
-          h('p', { class: 'muted' }, 'Adapt this Policy Library for any K12 school district or university in minutes.')
+          h('h2', {}, 'Branding, Institution Setup & Importer'),
+          h('p', { class: 'muted' }, 'White label and configure this Policy Library for any K12 school district or university in minutes.')
         )
       ),
+      brandingCard,
       profileCard,
       importCard,
       aiSyncCard
@@ -2334,8 +2782,15 @@
     STATE = loadState();
     setupDialogFallback();
 
+    if (new URLSearchParams(location.search).get('mode') === 'public') {
+      UI.publicMode = true;
+      if (!location.hash || location.hash === '#leadership') location.hash = '#manual';
+    }
+
     $('preset-switcher').addEventListener('change', e => switchPreset(e.target.value));
     $('user-switcher-btn').addEventListener('click', () => go('access'));
+    $('public-preview-btn').addEventListener('click', () => { UI.publicMode = true; go('manual'); });
+    $('exit-public-btn').addEventListener('click', () => { UI.publicMode = false; go('leadership'); });
     window.addEventListener('hashchange', () => { parseHash(); render(); });
 
     parseHash();
