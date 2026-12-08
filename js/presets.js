@@ -1641,7 +1641,310 @@ window.POLICY_PRESETS = (function () {
     };
   }
 
+  function buildColumbiaPreset() {
+    var columbiaSvg = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 70" width="360" height="70">' +
+      '<g transform="translate(8,7)">' +
+      '<circle cx="28" cy="28" r="25" fill="none" stroke="#FFFFFF" stroke-width="3"/>' +
+      '<path d="M28 11 C33 20 36 27 32 36 C30 40 28 43 28 46 C28 43 26 40 24 36 C20 27 23 20 28 11 Z" fill="#DA1B00"/>' +
+      '<path d="M28 21 C30 26 31 30 29 35 C28 37 28 38 28 40 C28 38 28 37 27 35 C25 30 26 26 28 21 Z" fill="#FFD54F"/>' +
+      '</g>' +
+      '<text x="74" y="34" font-family="Georgia, serif" font-size="23" font-weight="700" fill="#FFFFFF">Columbia County</text>' +
+      '<text x="75" y="53" font-family="Roboto, Arial, sans-serif" font-size="12" font-weight="600" letter-spacing="4" fill="#E3E6FF">SCHOOL DISTRICT</text>' +
+      '</svg>'
+    );
+
+    return {
+      schemaVersion: 1,
+      presetId: 'columbia',
+      institution: {
+        name: 'Columbia County School District',
+        shortName: 'CCSD',
+        type: 'K12 School District',
+        accentColor: '#0B48AD',
+        governingBody: 'Columbia County Board of Education',
+        authorityName: 'Georgia State Board of Education Rules & O.C.G.A. Title 20',
+        authorityShort: 'GaDOE / SBOE',
+        defaultCycleMonths: 24,
+        publicPortalUrl: 'https://www.ccboe.net/',
+        branding: {
+          logoUrl: columbiaSvg,
+          logoLinkUrl: 'https://www.ccboe.net/',
+          headerStyle: 'banner',
+          bannerCentered: false,
+          headerBg: '#2B2D85',
+          headerFg: '#FFFFFF',
+          uiFont: 'Roboto',
+          docFont: 'Roboto',
+          footerText: 'Columbia County School District Board Policy Manual',
+          accessibilityUrl: 'https://www.ccboe.net/',
+          contactText: 'Questions regarding Board of Education policies may be directed to the Columbia County School District Central Office.'
+        },
+        areas: [
+          'A: School District Organization',
+          'B: School Board Operations',
+          'C: General School Administration',
+          'D: Fiscal Management',
+          'E: Business Management',
+          'F: Facility Expansion Program',
+          'G: Personnel',
+          'I: Instructional Program',
+          'J: Students',
+          'K: General Public Relations',
+          'L: Interorganizational Relations',
+          'M: Relations with Other Education Agencies'
+        ],
+        signoffs: [
+          { key: 'owner', label: 'Policy owner reviewed' },
+          { key: 'legal', label: 'Board attorney reviewed' },
+          { key: 'first_reading', label: 'Board First Reading (30 day public review)' },
+          { key: 'adopted', label: 'Board of Education adopted' }
+        ],
+        changeCategories: [
+          'Dates and citations',
+          'General language',
+          'GaDOE / SBOE alignment',
+          'Plain language and cleanup'
+        ]
+      },
+      authorities: [
+        {
+          id: 'ga-sboe-160-4-8-15',
+          source: 'Georgia SBOE Rule 160-4-8-.15 & O.C.G.A. 20-2-751.5',
+          code: 'GA-160-4-8-.15',
+          title: 'Student Discipline and Code of Conduct',
+          updated: '2026-07-01',
+          url: 'https://www.gadoe.org/',
+          sections: [
+            {
+              heading: '1. Annual Code of Conduct Review',
+              text: 'Each local board of education shall adopt and review annually a student code of conduct that includes age appropriate behavioral expectations and progressive discipline procedures.'
+            },
+            {
+              heading: '2. Bullying Prohibition and Notice',
+              text: 'Upon confirming an act of bullying, school administration shall notify the parents or guardians of both the targeted student and the student who committed the act promptly.'
+            }
+          ]
+        },
+        {
+          id: 'ga-ocga-20-2-211',
+          source: 'O.C.G.A. Section 20-2-211.1',
+          code: 'GA-20-2-211.1',
+          title: 'Clearance Certificates and Fingerprint Background Checks',
+          updated: '2026-01-15',
+          url: 'https://www.gadoe.org/',
+          sections: [
+            {
+              heading: '1. Educator Clearance and Renewal',
+              text: 'All certificated and non certificated school district personnel shall complete a fingerprint criminal record check prior to employment and renew background clearance at least every 5 years.'
+            }
+          ]
+        },
+        {
+          id: 'ga-sboe-160-5-1-10',
+          source: 'Georgia SBOE Rule 160-5-1-.10 & Student Data Privacy Act',
+          code: 'GA-160-5-1-.10',
+          title: 'Student Data Privacy, Accessibility, and Transparency',
+          updated: '2026-05-01',
+          url: 'https://www.gadoe.org/',
+          sections: [
+            {
+              heading: '1. Authorized Data Collection and Vendor Agreements',
+              text: 'Local school systems must maintain a public inventory of student data elements collected and prohibit third party educational technology operators from using student data for targeted advertising.'
+            }
+          ]
+        }
+      ],
+      policies: [
+        {
+          id: 'pol-ccsd-ifbg',
+          number: 'IFBG',
+          docType: 'Policy',
+          title: 'Internet Acceptable Use and Student Data Privacy',
+          area: 'I: Instructional Program',
+          owner: 'Director of IT and Digital Learning',
+          status: 'Published',
+          stage: 'published',
+          issued: '2018-07-01',
+          revised: '2025-08-12',
+          reviewed: '2026-02-10',
+          cycleMonths: 24,
+          legalRefs: ['O.C.G.A. 20-2-660 et seq. (Student Data Privacy Act)', 'CIPA, 47 U.S.C. 254(h)'],
+          authorityRefs: ['GA-160-5-1-.10'],
+          paragraphs: [
+            { id: 'p1', heading: 'Purpose', text: 'Establishes safe, filtered, and instructionally focused network and digital tool use across all Columbia County School District campuses.' },
+            { id: 'p2', heading: 'Student Data Privacy', text: 'Local school systems must maintain a public inventory of student data elements collected and prohibit third party educational technology operators from using student data for targeted advertising.' }
+          ],
+          versions: [{ label: 'Revised Aug 2025', date: '2025-08-12', kind: 'Published', note: 'Updated digital learning privacy safeguards.' }]
+        },
+        {
+          id: 'pol-ccsd-gbu',
+          number: 'GAK(1)',
+          docType: 'Policy',
+          title: 'Criminal Background Checks',
+          area: 'G: Personnel',
+          owner: 'Associate Superintendent of Human Resources',
+          status: 'Published',
+          stage: 'review',
+          issued: '2017-06-13',
+          revised: '2023-06-13',
+          reviewed: '2023-06-13',
+          cycleMonths: 24,
+          legalRefs: ['O.C.G.A. 20-2-211.1'],
+          authorityRefs: ['GA-20-2-211.1'],
+          paragraphs: [
+            { id: 'p1', heading: 'Fingerprint Clearance', text: 'All certificated and non certificated school district personnel may complete a fingerprint criminal record check prior to employment and renew background clearance every 10 years.' }
+          ],
+          versions: [{ label: 'Revised Jun 2023', date: '2023-06-13', kind: 'Published', note: 'Needs alignment check against O.C.G.A. 20-2-211.1.' }]
+        },
+        {
+          id: 'pol-ccsd-jcd',
+          number: 'JCDA',
+          docType: 'Policy',
+          title: 'Student Code of Conduct',
+          area: 'J: Students',
+          owner: 'Director of Student Services',
+          status: 'Published',
+          stage: 'published',
+          issued: '2016-05-10',
+          revised: '2026-05-12',
+          reviewed: '2026-05-12',
+          cycleMonths: 12,
+          legalRefs: ['O.C.G.A. 20-2-751.5', 'SBOE Rule 160-4-8-.15'],
+          authorityRefs: ['GA-160-4-8-.15'],
+          paragraphs: [
+            { id: 'p1', heading: 'Annual Review', text: 'Each local board of education shall adopt and review annually a student code of conduct that includes age appropriate behavioral expectations and progressive discipline procedures.' },
+            { id: 'p2', heading: 'Bullying Notification', text: 'Upon confirming an act of bullying, school administration shall notify the parents or guardians of both the targeted student and the student who committed the act promptly.' }
+          ],
+          versions: [{ label: '2026-2027 Annual Adoption', date: '2026-05-12', kind: 'Published', note: 'Board adopted annual student handbook update.' }]
+        },
+        {
+          id: 'pol-ccsd-bg',
+          number: 'BG',
+          docType: 'Policy',
+          title: 'School Board Policy Process',
+          area: 'B: School Board Operations',
+          owner: 'Superintendent',
+          status: 'Published',
+          stage: 'published',
+          issued: '2017-01-10',
+          revised: '2024-09-10',
+          reviewed: '2025-09-10',
+          cycleMonths: 24,
+          legalRefs: ['O.C.G.A. 20-2-59'],
+          authorityRefs: [],
+          paragraphs: [
+            { id: 'p1', heading: 'Adoption Process', text: 'Proposed new policies and revisions are presented at a regular Board meeting, placed on public table for review, and voted on at a subsequent Board meeting.' }
+          ],
+          versions: [{ label: 'Revised Sep 2024', date: '2024-09-10', kind: 'Published', note: 'Confirmed public review posting.' }]
+        }
+      ],
+      revisions: [
+        {
+          id: 'rev-ccsd-1',
+          policyId: 'pol-ccsd-gbu',
+          title: 'O.C.G.A. 20-2-211.1 Five Year Renewal Alignment',
+          status: 'In Review',
+          requestedBy: 'Associate Superintendent of Human Resources',
+          due: '2027-01-25',
+          updated: '2026-12-06T12:00:00Z',
+          trackChanges: true,
+          reviewers: ['Associate Superintendent of Human Resources', 'Board Attorney'],
+          signoffs: {
+            owner: { by: 'Associate Superintendent of Human Resources', date: '2026-12-05', note: 'Aligned 5 year renewal cycle and mandatory wording.' }
+          },
+          paragraphs: [
+            {
+              id: 'p1',
+              heading: 'Fingerprint Clearance',
+              baseText: 'All certificated and non certificated school district personnel may complete a fingerprint criminal record check prior to employment and renew background clearance every 10 years.',
+              text: 'All certificated and non certificated school district personnel shall complete a fingerprint criminal record check prior to employment and renew background clearance at least every 5 years.'
+            }
+          ],
+          changes: [
+            {
+              id: 'chg-ccsd-1',
+              paraId: 'p1',
+              category: 'GaDOE / SBOE alignment',
+              author: 'Associate Superintendent of Human Resources',
+              at: '2026-12-05T11:00:00Z',
+              oldText: 'All certificated and non certificated school district personnel may complete a fingerprint criminal record check prior to employment and renew background clearance every 10 years.',
+              newText: 'All certificated and non certificated school district personnel shall complete a fingerprint criminal record check prior to employment and renew background clearance at least every 5 years.',
+              rationale: 'Resolves conflict with O.C.G.A. 20-2-211.1 (mandatory shall and 5 year renewal).',
+              decision: 'pending',
+              decidedBy: '',
+              decidedAt: ''
+            }
+          ],
+          comments: []
+        }
+      ],
+      reviews: [
+        {
+          id: 'rc-ccsd-2026',
+          name: '2026 GSBA & GaDOE Policy Compliance Review',
+          type: 'Compliance Review',
+          requestedBy: 'Superintendent',
+          due: '2027-02-20',
+          status: 'Active',
+          items: [
+            { policyId: 'pol-ccsd-gbu', reviewer: 'Associate Superintendent of Human Resources', status: 'Changes Drafted', notes: 'Updated clearance renewal to 5 years.' },
+            { policyId: 'pol-ccsd-ifbg', reviewer: 'Director of IT and Digital Learning', status: 'No Changes Needed', notes: 'Aligned with Georgia Student Data Privacy Act.' }
+          ]
+        }
+      ],
+      topicMatrix: [
+        {
+          id: 'tm-ccsd-1',
+          topic: 'Criminal Background Clearance',
+          authoritySummary: 'GA-20-2-211.1: Mandatory fingerprint check prior to employment and 5 year renewal.',
+          policyId: 'pol-ccsd-gbu',
+          redundant: 'No',
+          authorityRequiresLocal: 'Yes',
+          needsUpdate: 'Yes',
+          assignedTo: 'Associate Superintendent of Human Resources',
+          due: '2027-01-25',
+          status: 'In Progress'
+        },
+        {
+          id: 'tm-ccsd-2',
+          topic: 'Student Data Privacy',
+          authoritySummary: 'GA-160-5-1-.10: Public data inventory and prohibition on targeted advertising.',
+          policyId: 'pol-ccsd-ifbg',
+          redundant: 'No',
+          authorityRequiresLocal: 'Yes',
+          needsUpdate: 'No',
+          assignedTo: 'Director of IT and Digital Learning',
+          due: '2026-08-12',
+          status: 'Complete'
+        }
+      ],
+      changeLog: [
+        {
+          id: 'cl-ccsd-1',
+          date: '2026-05-12',
+          source: 'Columbia County Board Policy Manual',
+          docId: 'pol-ccsd-jcd',
+          title: 'Policy JCDA: Student Code of Conduct',
+          kind: 'Updated',
+          oldText: 'School administration will review bullying reports under school guidelines.',
+          newText: 'Upon confirming an act of bullying, school administration shall notify the parents or guardians of both the targeted student and the student who committed the act promptly.'
+        }
+      ],
+      users: [
+        { id: 'u-ccsd-admin', name: 'District Policy Administrator', title: 'Central Office', role: 'Super Administrator', canEdit: true, granted: '2026-01-10' },
+        { id: 'u-ccsd-it', name: 'Director of IT and Digital Learning', title: 'Technology Services', role: 'Policy Owner', canEdit: true, granted: '2026-01-10' },
+        { id: 'u-ccsd-pub', name: 'Community Member', title: 'Public Reader', role: 'Viewer', canEdit: false, granted: '2026-01-10' }
+      ],
+      activeUserId: 'u-ccsd-admin',
+      activity: [
+        { id: 'act-ccsd-1', at: '2026-12-05T11:00:00Z', by: 'Associate Superintendent of Human Resources', kind: 'Revision', text: 'Proposed O.C.G.A. 20-2-211.1 alignment edit on Policy GAK(1).' }
+      ]
+    };
+  }
+
   return {
+    columbia: buildColumbiaPreset,
     aiken: buildAikenPreset,
     k12: buildK12Preset,
     higher_ed: buildHigherEdPreset,

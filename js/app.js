@@ -1986,6 +1986,7 @@
             toast('Saved institution settings');
           }
         }, 'Save Institution Settings'),
+        h('button', { type: 'button', class: 'btn outlined', onclick: () => switchPreset('columbia') }, 'Load Columbia Branded Demo'),
         h('button', { type: 'button', class: 'btn outlined', onclick: () => switchPreset('aiken') }, 'Load Aiken Branded Demo'),
         h('button', { type: 'button', class: 'btn outlined', onclick: () => switchPreset('k12') }, 'Load Oakhaven K12 Demo'),
         h('button', { type: 'button', class: 'btn outlined', onclick: () => switchPreset('higher_ed') }, 'Load Higher Ed Demo'),
