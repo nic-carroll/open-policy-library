@@ -3,7 +3,7 @@
    alignment platform for K12 school districts and higher education institutions. */
 
 (() => {
-  const STORAGE_KEY = 'open_policy_library_state_v2';
+  const STORAGE_KEY = 'open_policy_library_state_v3';
   const SETTINGS_KEY = 'open_policy_library_settings_v1';
 
   const STAGES = [
@@ -338,6 +338,7 @@
     const b = inst.branding || {};
     return {
       logoUrl: b.logoUrl || '',
+      bannerLogoUrl: b.bannerLogoUrl || b.logoUrl || '',
       logoLinkUrl: b.logoLinkUrl || inst.publicPortalUrl || '',
       headerStyle: b.headerStyle || 'banner',
       bannerCentered: !!b.bannerCentered,
@@ -378,8 +379,8 @@
     banner.hidden = !UI.publicMode;
     banner.classList.toggle('centered', !!b.bannerCentered);
     if (UI.publicMode) {
-      const logoNode = b.logoUrl
-        ? h('img', { src: b.logoUrl, alt: inst.name + ' logo' })
+      const logoNode = (b.bannerLogoUrl || b.logoUrl)
+        ? h('img', { src: b.bannerLogoUrl || b.logoUrl, alt: inst.name + ' logo' })
         : h('div', { style: 'display:flex;align-items:center;gap:12px' },
             h('div', { style: 'font-size:1.35rem;font-weight:800;line-height:1.2' }, inst.name),
             h('span', { style: 'font-size:0.85rem;opacity:0.85' }, inst.governingBody + ' Policy Manual')
