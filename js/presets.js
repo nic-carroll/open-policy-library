@@ -1208,14 +1208,11 @@ window.POLICY_PRESETS = (function () {
 
   function buildAikenPreset() {
     var aikenSvg = 'data:image/svg+xml;utf8,' + encodeURIComponent(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 72" width="360" height="72">' +
-      '<g transform="translate(8,8)">' +
-      '<path d="M28 52 C14 52 4 44 4 30 L4 10 C12 10 22 14 28 20 C34 14 44 10 52 10 L52 30 C52 44 42 52 28 52 Z" fill="#2E7D32"/>' +
-      '<path d="M28 10 C32 18 35 24 31 32 C29 36 28 38 28 42 C28 38 27 36 25 32 C21 24 24 18 28 10 Z" fill="#FBC02D"/>' +
-      '</g>' +
-      '<text x="74" y="34" font-family="Assistant, Arial, sans-serif" font-size="24" font-weight="700" fill="#1F1F1F">AIKEN</text>' +
-      '<text x="148" y="34" font-family="Assistant, Arial, sans-serif" font-size="24" font-weight="400" fill="#4A4A4A">COUNTY</text>' +
-      '<text x="75" y="54" font-family="Assistant, Arial, sans-serif" font-size="13" font-weight="600" letter-spacing="4" fill="#37474F">PUBLIC SCHOOLS</text>' +
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">' +
+      '<defs><linearGradient id="ag" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2E7D32"/><stop offset="100%" stop-color="#1B5E20"/></linearGradient></defs>' +
+      '<path d="M32 56 C16 56 6 47 6 32 L6 12 C15 12 25 16 32 23 C39 16 49 12 58 12 L58 32 C58 47 48 56 32 56 Z" fill="url(#ag)" stroke="#FBC02D" stroke-width="2.2"/>' +
+      '<path d="M32 10 C37 19 40 26 36 35 C34 39 32 42 32 46 C32 42 30 39 28 35 C24 26 27 19 32 10 Z" fill="#FBC02D"/>' +
+      '<path d="M32 20 C34 25 35 29 33 34 C32 36 32 38 32 40 C32 38 32 36 31 34 C29 29 30 25 32 20 Z" fill="#FFF59D"/>' +
       '</svg>'
     );
 
@@ -1237,8 +1234,10 @@ window.POLICY_PRESETS = (function () {
           logoLinkUrl: 'https://www.acpsd.net/',
           headerStyle: 'banner',
           bannerCentered: true,
-          headerBg: '#C0C0C0',
-          headerFg: '#1F1F1F',
+          mastBg: '#144D7A',
+          brandAccent: '#E0A800',
+          headerBg: '#144D7A',
+          headerFg: '#FFFFFF',
           uiFont: 'Assistant',
           docFont: 'Arial',
           footerText: 'Aiken County Public Schools Board Policy Manual',

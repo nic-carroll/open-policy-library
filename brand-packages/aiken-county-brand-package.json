@@ -1,0 +1,42 @@
+{
+  "schema": "open-policy-brand-package-v1",
+  "name": "Aiken County Public Schools",
+  "shortName": "ACPS",
+  "type": "K12 School District",
+  "accentColor": "#18639E",
+  "governingBody": "Aiken County Board of Education",
+  "colors": {
+    "navy": "#144D7A",
+    "amber": "#E0A800",
+    "link": "#18639E",
+    "paper": "#F5F7FB",
+    "surface": "#FFFFFF"
+  },
+  "areas": [
+    "A: Foundations and Basic Commitments",
+    "B: School Board Governance and Operations",
+    "C: General School Administration",
+    "D: Fiscal Management",
+    "E: Support Services",
+    "F: Facilities Planning and Development",
+    "G: Personnel",
+    "I: Instruction",
+    "J: Students",
+    "K: School Community Home Relations",
+    "L: Education Agency Relations"
+  ],
+  "branding": {
+    "logoLinkUrl": "https://www.acpsd.net/",
+    "headerStyle": "banner",
+    "bannerCentered": true,
+    "mastBg": "#144D7A",
+    "brandAccent": "#E0A800",
+    "headerBg": "#144D7A",
+    "headerFg": "#FFFFFF",
+    "uiFont": "Assistant",
+    "docFont": "Arial",
+    "footerText": "Aiken County Public Schools Board Policy Manual",
+    "accessibilityUrl": "https://www.acpsd.net/",
+    "contactText": "Questions or comments regarding board policies may be directed to the Office of the Superintendent."
+  }
+}

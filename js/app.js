@@ -72,14 +72,29 @@
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(SETTINGS)); } catch (e) { /* ignore */ }
   }
 
+  function requestedPreset() {
+    const p = new URLSearchParams(location.search).get('preset') || window.DEFAULT_PRESET || '';
+    return (p && window.POLICY_PRESETS[p]) ? p : '';
+  }
+
+  function storageKeyFor(presetOverride) {
+    const p = presetOverride || requestedPreset();
+    return p ? (STORAGE_KEY + '_' + p) : STORAGE_KEY;
+  }
+
   function loadState() {
+    const req = requestedPreset();
+    const key = storageKeyFor(req);
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(key);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && parsed.institution && Array.isArray(parsed.policies)) return parsed;
+        if (parsed && parsed.institution && Array.isArray(parsed.policies)) {
+          if (!req || parsed.presetId === req) return parsed;
+        }
       }
     } catch (e) { /* fallback to preset */ }
+    if (req && window.POLICY_PRESETS[req]) return window.POLICY_PRESETS[req]();
     return window.POLICY_PRESETS.k12();
   }
 
@@ -96,7 +111,7 @@
       if (STATE.activity.length > 300) STATE.activity.length = 300;
     }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(STATE));
+      localStorage.setItem(storageKeyFor(), JSON.stringify(STATE));
     } catch (e) {
       toast('Browser storage limit reached. Use JSON backup in Institution Setup.');
     }
