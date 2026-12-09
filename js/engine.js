@@ -919,6 +919,234 @@ window.PolicyEngine = (function () {
     return pol;
   }
 
+  let jsPdfPromise = null;
+  function loadJsPdf() {
+    if (window.jspdf && window.jspdf.jsPDF) return Promise.resolve(window.jspdf.jsPDF);
+    if (jsPdfPromise) return jsPdfPromise;
+    jsPdfPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+      s.onload = () => {
+        if (window.jspdf && window.jspdf.jsPDF) resolve(window.jspdf.jsPDF);
+        else reject(new Error('PDF generator library did not initialize.'));
+      };
+      s.onerror = () => reject(new Error('Could not load PDF generator library.'));
+      document.head.appendChild(s);
+    });
+    return jsPdfPromise;
+  }
+
+  function tokenizeRichSegments(baseText, currentText, mode) {
+    const cur = String(currentText || '');
+    const base = String(baseText || '');
+    if (mode === 'clean' || mode === 'draft') return [{ type: 'eq', text: stripMarkupToClean(cur) }];
+    if (mode === 'published') return [{ type: 'eq', text: base }];
+    if (hasManualMarkup(cur)) {
+      const parts = cur.split(/(\[\+[\s\S]*?\+\]|\[-[\s\S]*?-\]|\[~[\s\S]*?~\])/g).filter(Boolean);
+      return parts.map(part => {
+        if (part.startsWith('[+') && part.endsWith('+]')) return { type: 'add', text: part.slice(2, -2) };
+        if (part.startsWith('[-') && part.endsWith('-]')) return { type: 'del', text: part.slice(2, -2) };
+        if (part.startsWith('[~') && part.endsWith('~]')) return { type: 'mov', text: part.slice(2, -2) };
+        return { type: 'eq', text: part };
+      });
+    }
+    return base !== cur ? diffWords(base, cur) : [{ type: 'eq', text: cur }];
+  }
+
+  async function downloadPolicyPdf(opts) {
+    const JsPDF = await loadJsPdf();
+    const doc = new JsPDF({ unit: 'pt', format: 'letter' });
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
+    const margin = 48;
+    const maxW = pageW - margin * 2;
+    const inst = opts.institution || {};
+    const pol = opts.policy || {};
+    const paragraphs = opts.paragraphs || [];
+    const mode = opts.mode === 'redline' ? 'redline' : 'draft';
+    const layout = opts.layout || 'published_box';
+    const mastRgb = hexToRgb((inst.branding && inst.branding.mastBg) || inst.accentColor || '#0B2239') || [11, 34, 57];
+    const accentRgb = hexToRgb((inst.branding && inst.branding.brandAccent) || '#F5C400') || [245, 196, 0];
+
+    let y = margin;
+    const ensureSpace = needed => {
+      if (y + needed > pageH - margin - 20) {
+        doc.addPage();
+        y = margin;
+      }
+    };
+
+    // Header rendering based on layout
+    const titleStr = String(pol.title || opts.title || 'Policy Document');
+    if (layout === 'published_box' || layout === 'accent_bar' || layout === 'primary_bar') {
+      // Institution banner bar
+      doc.setFillColor(mastRgb[0], mastRgb[1], mastRgb[2]);
+      doc.rect(margin, y, maxW, 28, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.text(String(inst.name || 'Policy Library').toUpperCase(), margin + 10, y + 18);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      const badge = mode === 'redline' ? 'REDLINE DRAFT' : 'CLEAN DRAFT';
+      doc.text(badge, pageW - margin - 10, y + 18, { align: 'right' });
+      y += 34;
+
+      // Title bar
+      const usePrimaryBar = layout === 'primary_bar';
+      const barRgb = usePrimaryBar ? mastRgb : accentRgb;
+      const barTextDark = !usePrimaryBar && luminance(barRgb) > 0.35;
+      doc.setFillColor(barRgb[0], barRgb[1], barRgb[2]);
+      doc.rect(margin, y, maxW, 26, 'F');
+      doc.setTextColor(barTextDark ? 15 : 255, barTextDark ? 23 : 255, barTextDark ? 42 : 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+      doc.text(titleStr, margin + 10, y + 17);
+      y += 26;
+
+      // Metadata grid box
+      if (layout === 'published_box') {
+        doc.setDrawColor(148, 163, 184);
+        doc.setLineWidth(0.75);
+        doc.rect(margin, y, maxW, 64);
+        doc.setTextColor(51, 65, 85);
+        doc.setFontSize(8.5);
+        const metaRows = [
+          ['Area:', pol.area || 'Policy', 'Number:', pol.number || 'Draft'],
+          ['Owner:', pol.owner || 'Policy Owner', 'Issued:', pol.issued || 'Not set'],
+          ['Authority:', inst.authorityShort || 'Governing Authority', 'Revised:', pol.revised || 'Not set'],
+          ['Applies To:', inst.name || 'Institution', 'Reviewed:', pol.reviewed || 'Not set']
+        ];
+        let my = y + 13;
+        for (const [k1, v1, k2, v2] of metaRows) {
+          doc.setFont('helvetica', 'bold');
+          doc.text(k1, margin + 8, my);
+          doc.text(k2, margin + maxW / 2 + 8, my);
+          doc.setFont('helvetica', 'normal');
+          doc.text(String(v1).slice(0, 38), margin + 66, my);
+          doc.text(String(v2).slice(0, 32), margin + maxW / 2 + 66, my);
+          my += 14;
+        }
+        y += 76;
+      } else {
+        y += 14;
+      }
+    } else {
+      // Plain document layout
+      doc.setTextColor(15, 23, 42);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(15);
+      doc.text((pol.number ? pol.number + ': ' : '') + titleStr, margin, y + 14);
+      y += 22;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(71, 85, 105);
+      doc.text((inst.name || '') + '  |  ' + (pol.area || '') + '  |  Owner: ' + (pol.owner || ''), margin, y);
+      y += 10;
+      doc.setDrawColor(203, 213, 225);
+      doc.line(margin, y, pageW - margin, y);
+      y += 16;
+    }
+
+    if (mode === 'redline') {
+      doc.setFontSize(8);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(6, 95, 70);
+      doc.text('Green underline = Added', margin, y);
+      doc.setTextColor(185, 28, 28);
+      doc.text('Red strikethrough = Removed', margin + 125, y);
+      doc.setTextColor(29, 78, 216);
+      doc.text('Blue underline = Moved', margin + 275, y);
+      y += 16;
+    }
+
+    // Body paragraphs
+    for (let idx = 0; idx < paragraphs.length; idx++) {
+      const para = paragraphs[idx];
+      ensureSpace(42);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10.5);
+      doc.setTextColor(15, 23, 42);
+      const heading = (para.num ? para.num + '  ' : '') + (para.heading || 'Section ' + (idx + 1));
+      doc.text(heading, margin, y);
+      y += 15;
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.5);
+      const lineH = 14;
+
+      if (mode === 'draft') {
+        doc.setTextColor(30, 41, 59);
+        const clean = stripMarkupToClean(para.text || '');
+        const lines = doc.splitTextToSize(clean || ' ', maxW);
+        for (const line of lines) {
+          ensureSpace(lineH);
+          doc.text(line, margin, y);
+          y += lineH;
+        }
+      } else {
+        // Inline styled redline word wrapping
+        const segs = tokenizeRichSegments(para.baseText, para.text, 'tracked');
+        let x = margin;
+        for (const seg of segs) {
+          const words = String(seg.text || '').split(/(\s+)/).filter(Boolean);
+          for (const w of words) {
+            if (w.includes('\n')) {
+              const nlCount = (w.match(/\n/g) || []).length;
+              y += lineH * nlCount;
+              x = margin;
+              ensureSpace(lineH);
+              continue;
+            }
+            const ww = doc.getTextWidth(w);
+            if (x > margin && x + ww > margin + maxW) {
+              x = margin;
+              y += lineH;
+              ensureSpace(lineH);
+            }
+            if (seg.type === 'add') doc.setTextColor(6, 95, 70);
+            else if (seg.type === 'del') doc.setTextColor(185, 28, 28);
+            else if (seg.type === 'mov') doc.setTextColor(29, 78, 216);
+            else doc.setTextColor(30, 41, 59);
+
+            doc.text(w, x, y);
+            if (w.trim()) {
+              if (seg.type === 'add' || seg.type === 'mov') {
+                doc.setDrawColor(seg.type === 'add' ? 6 : 29, seg.type === 'add' ? 95 : 78, seg.type === 'add' ? 70 : 216);
+                doc.setLineWidth(0.6);
+                doc.line(x, y + 1.8, x + ww, y + 1.8);
+              } else if (seg.type === 'del') {
+                doc.setDrawColor(185, 28, 28);
+                doc.setLineWidth(0.7);
+                doc.line(x, y - 3, x + ww, y - 3);
+              }
+            }
+            x += ww;
+          }
+        }
+        y += lineH;
+      }
+      y += 8;
+    }
+
+    // Page footers
+    const totalPages = doc.internal.getNumberOfPages();
+    const stamp = new Date().toISOString().slice(0, 10);
+    for (let pNum = 1; pNum <= totalPages; pNum++) {
+      doc.setPage(pNum);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(100, 116, 139);
+      doc.text((inst.name || 'Policy Library') + ' | Generated ' + stamp, margin, pageH - 22);
+      doc.text('Page ' + pNum + ' of ' + totalPages, pageW - margin, pageH - 22, { align: 'right' });
+    }
+
+    const baseName = String(pol.title || pol.number || 'POLICY').replace(/[^a-zA-Z0-9 _-]/g, '').trim().toUpperCase().slice(0, 48) || 'POLICY';
+    const fileName = baseName + ' ' + mode + ' ' + stamp + '.pdf';
+    doc.save(fileName);
+    return fileName;
+  }
+
   return {
     escapeHtml,
     diffWords,
@@ -927,6 +1155,7 @@ window.PolicyEngine = (function () {
     stripMarkupToClean,
     exportPolicyText,
     parsePdfPolicy,
+    downloadPolicyPdf,
     analyzePolicyAlignment,
     searchCorpus,
     answerQuestionOffline,
