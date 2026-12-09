@@ -2073,8 +2073,11 @@
       )
     );
 
-    // Branding Studio & Uploadable Brand Package Card
+    // Branding Studio & Uploadable Brand Package Card (.zip & .json)
     const b = getBranding();
+    const curMast = b.mastBg || (STATE.presetId === 'columbia' ? '#2B2D85' : STATE.presetId === 'aiken' ? '#144D7A' : STATE.presetId === 'higher_ed' ? '#0B2545' : '#0B2239');
+    const curAccent = b.brandAccent || (STATE.presetId === 'columbia' ? '#DA1B00' : STATE.presetId === 'aiken' ? '#E0A800' : '#E0A938');
+
     const logoUrlIn = h('input', { value: b.logoUrl.startsWith('data:') ? '(Uploaded inline logo image)' : b.logoUrl, placeholder: 'https://example.org/logo.png or upload image below' });
     let pendingLogoData = b.logoUrl;
     const logoFileIn = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/svg+xml,image/webp', hidden: true });
@@ -2091,68 +2094,142 @@
       logoFileIn.value = '';
     });
 
+    const mastBgIn = h('input', { type: 'color', value: curMast, style: 'height:42px;padding:2px 6px' });
+    const brandAccentIn = h('input', { type: 'color', value: curAccent, style: 'height:42px;padding:2px 6px' });
     const logoLinkIn = h('input', { value: b.logoLinkUrl, placeholder: 'https://www.yourdomain.edu' });
-    const headerStyleIn = h('select', {},
-      h('option', { value: 'banner', selected: b.headerStyle === 'banner' }, 'Branded Top Banner (BoardPolicyOnline Style)'),
-      h('option', { value: 'compact', selected: b.headerStyle !== 'banner' }, 'Compact Material App Bar')
-    );
     const centeredIn = h('select', {},
       h('option', { value: 'true', selected: b.bannerCentered }, 'Centered Logo Banner'),
       h('option', { value: 'false', selected: !b.bannerCentered }, 'Left Aligned Banner')
     );
-    const headerBgIn = h('input', { type: 'color', value: b.headerBg || '#C0C0C0', style: 'height:42px;padding:2px 6px' });
-    const headerFgIn = h('input', { type: 'color', value: b.headerFg || '#1F1F1F', style: 'height:42px;padding:2px 6px' });
-    const uiFontIn = h('select', {}, ['Roboto', 'Assistant', 'System UI', 'Georgia'].map(fn => h('option', { value: fn, selected: b.uiFont === fn }, fn)));
-    const docFontIn = h('select', {}, ['Roboto', 'Arial', 'Georgia', 'Assistant'].map(fn => h('option', { value: fn, selected: b.docFont === fn }, fn)));
+    const headerBgIn = h('input', { type: 'color', value: b.headerBg || curMast, style: 'height:42px;padding:2px 6px' });
+    const headerFgIn = h('input', { type: 'color', value: b.headerFg || '#FFFFFF', style: 'height:42px;padding:2px 6px' });
+    const uiFontIn = h('select', {}, ['Inter', 'Assistant', 'Nunito Sans', 'System UI', 'Georgia'].map(fn => h('option', { value: fn, selected: b.uiFont === fn }, fn)));
+    const docFontIn = h('select', {}, ['Nunito Sans', 'Inter', 'Arial', 'Georgia', 'Assistant'].map(fn => h('option', { value: fn, selected: b.docFont === fn }, fn)));
     const footerIn = h('input', { value: b.footerText, placeholder: 'Footer copyright or manual title' });
     const contactIn = h('input', { value: b.contactText, placeholder: 'Contact note shown on Public Manual home page' });
 
-    const brandPkgIn = h('input', { type: 'file', accept: '.json', hidden: true });
-    brandPkgIn.addEventListener('change', async () => {
-      const f = brandPkgIn.files[0];
+    async function handleBrandPackageFile(f) {
       if (!f) return;
       try {
-        const pkg = JSON.parse(await f.text());
-        if (pkg.name) inst.name = pkg.name;
-        if (pkg.shortName) inst.shortName = pkg.shortName;
-        if (pkg.type) inst.type = pkg.type;
-        if (pkg.accentColor) inst.accentColor = pkg.accentColor;
-        if (pkg.governingBody) inst.governingBody = pkg.governingBody;
-        if (Array.isArray(pkg.areas) && pkg.areas.length) inst.areas = pkg.areas;
-        if (pkg.branding) inst.branding = Object.assign({}, inst.branding || {}, pkg.branding);
-        saveState('Imported Brand Package JSON (' + f.name + ')', 'Branding');
+        let parsed = null;
+        if (f.name.toLowerCase().endsWith('.zip')) {
+          parsed = await E.parseBrandPackageZip(await f.arrayBuffer());
+        } else {
+          parsed = E.parseBrandPackageJson(JSON.parse(await f.text()));
+        }
+        if (parsed.name) inst.name = parsed.name;
+        if (parsed.shortName) inst.shortName = parsed.shortName;
+        if (parsed.type) inst.type = parsed.type;
+        if (parsed.accentColor) inst.accentColor = parsed.accentColor;
+        if (parsed.governingBody) inst.governingBody = parsed.governingBody;
+        if (Array.isArray(parsed.areas) && parsed.areas.length) inst.areas = parsed.areas;
+        if (Array.isArray(parsed.signoffs) && parsed.signoffs.length) inst.signoffs = parsed.signoffs;
+        if (parsed.branding) inst.branding = Object.assign({}, inst.branding || {}, parsed.branding);
+
+        const detail = parsed.detectedFiles && parsed.detectedFiles.length
+          ? ' (' + parsed.detectedFiles.join(', ') + ')'
+          : '';
+        saveState('Imported Brand Package ' + f.name + detail, 'Branding');
         applyBrand();
         render();
         toast('Applied Brand Package: ' + inst.name);
       } catch (err) {
-        toast('Invalid brand package JSON: ' + err.message);
+        toast('Brand package error: ' + err.message);
       }
+    }
+
+    const brandPkgIn = h('input', { type: 'file', accept: '.zip,.json', hidden: true });
+    brandPkgIn.addEventListener('change', async () => {
+      await handleBrandPackageFile(brandPkgIn.files[0]);
       brandPkgIn.value = '';
     });
+
+    const pkgDrop = h('div', {
+      class: 'dropzone',
+      ondragover: e => { e.preventDefault(); e.currentTarget.style.borderColor = 'var(--md-primary)'; },
+      ondragleave: e => { e.currentTarget.style.borderColor = ''; },
+      ondrop: async e => {
+        e.preventDefault();
+        e.currentTarget.style.borderColor = '';
+        if (e.dataTransfer && e.dataTransfer.files[0]) await handleBrandPackageFile(e.dataTransfer.files[0]);
+      }
+    },
+      h('strong', {}, 'Upload a District or University Brand Package (.zip or .json)'),
+      h('p', { class: 'small muted' }, 'Automatically reads tokens/colors.json, tokens/brand.css, BRAND.md, and logos/svg/*.svg or .png from standard brand packages (NextGen SIS, EduSite, or exported JSON).'),
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center' },
+        h('button', { type: 'button', class: 'btn filled sm', onclick: () => brandPkgIn.click() }, 'Upload Brand Package (.zip / .json)'),
+        h('button', {
+          type: 'button', class: 'btn outlined sm',
+          onclick: () => {
+            const pkg = {
+              schema: 'open-policy-brand-package-v1',
+              name: inst.name,
+              shortName: inst.shortName,
+              type: inst.type,
+              accentColor: inst.accentColor,
+              governingBody: inst.governingBody,
+              colors: {
+                navy: curMast,
+                amber: curAccent,
+                link: inst.accentColor || '#1B4D7E',
+                paper: '#F5F7FB',
+                surface: '#FFFFFF'
+              },
+              areas: inst.areas,
+              signoffs: inst.signoffs,
+              branding: getBranding()
+            };
+            downloadFile((inst.shortName || 'brand').toLowerCase() + '_brand_package.json', JSON.stringify(pkg, null, 2), 'application/json');
+            toast('Exported reusable Brand Package JSON');
+          }
+        }, 'Export Brand Package (.json)')
+      ),
+      brandPkgIn
+    );
+
+    const wcagWhite = E.contrastRatio('#FFFFFF', curMast);
+    const wcagAccent = E.contrastRatio(curAccent, curMast);
+    const swatchBar = h('div', {
+      style: 'display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:12px 16px;border-radius:10px;background:var(--md-surface-container-low);border:1px solid var(--md-outline-variant)'
+    },
+      h('div', { style: 'display:flex;align-items:center;gap:12px;flex-wrap:wrap' },
+        b.logoUrl ? h('img', { src: b.logoUrl, alt: 'Active crest', style: 'height:38px;width:auto;background:' + curMast + ';padding:4px;border-radius:8px' }) : null,
+        h('span', { class: 'legend-item' }, h('span', { class: 'swatch', style: 'background:' + curMast + ';width:14px;height:14px' }), 'Sidebar ' + curMast),
+        h('span', { class: 'legend-item' }, h('span', { class: 'swatch', style: 'background:' + curAccent + ';width:14px;height:14px' }), 'Accent ' + curAccent),
+        h('span', { class: 'legend-item' }, h('span', { class: 'swatch', style: 'background:' + (inst.accentColor || '#1B4D7E') + ';width:14px;height:14px' }), 'Links ' + (inst.accentColor || '#1B4D7E'))
+      ),
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
+        wcagWhite ? h('span', { class: 'pill ' + (wcagWhite >= 4.5 ? 'ok' : 'warn') }, 'White on Sidebar: ' + wcagWhite + ':1') : null,
+        wcagAccent ? h('span', { class: 'pill ' + (wcagAccent >= 3.0 ? 'ok' : 'warn') }, 'Accent Contrast: ' + wcagAccent + ':1') : null
+      )
+    );
 
     const brandingCard = h('div', { class: 'panel' },
       h('div', { class: 'panel-head' },
         h('div', {},
           h('h3', {}, 'White Label Branding & District Brand Package'),
-          h('p', {}, 'Upload your institution logo, match your official colors and typography, or drop in a reusable Brand Package JSON file.')
+          h('p', {}, 'Drop in any school district or university brand package (.zip or .json), or customize your crest, colors, and fonts below.')
         ),
         h('button', {
           type: 'button', class: 'btn tonal sm',
           onclick: () => { UI.publicMode = true; go('manual'); }
         }, 'Preview Branded Public Portal')
       ),
+      pkgDrop,
+      swatchBar,
       h('div', { class: 'grid-2', style: 'gap:12px' },
+        h('div', { class: 'field' }, h('label', {}, 'Sidebar & Hero Color'), mastBgIn),
+        h('div', { class: 'field' }, h('label', {}, 'Brand Accent Highlight'), brandAccentIn),
+        h('div', { class: 'field' }, h('label', {}, 'Public Banner Background'), headerBgIn),
+        h('div', { class: 'field' }, h('label', {}, 'Public Banner Text Color'), headerFgIn),
         h('div', { class: 'field' }, h('label', {}, 'Logo Image URL (or Upload Below)'), logoUrlIn),
         h('div', { class: 'field' }, h('label', {}, 'Logo Click Destination URL'), logoLinkIn),
-        h('div', { class: 'field' }, h('label', {}, 'Header Layout Style'), headerStyleIn),
-        h('div', { class: 'field' }, h('label', {}, 'Banner Alignment'), centeredIn),
-        h('div', { class: 'field' }, h('label', {}, 'Header Banner Background Color'), headerBgIn),
-        h('div', { class: 'field' }, h('label', {}, 'Header Banner Text Color'), headerFgIn),
         h('div', { class: 'field' }, h('label', {}, 'Interface Font'), uiFontIn),
         h('div', { class: 'field' }, h('label', {}, 'Policy Document Font'), docFontIn),
-        h('div', { class: 'field' }, h('label', {}, 'Custom Footer Text'), footerIn),
-        h('div', { class: 'field' }, h('label', {}, 'Public Manual Contact Note'), contactIn)
+        h('div', { class: 'field' }, h('label', {}, 'Public Banner Alignment'), centeredIn),
+        h('div', { class: 'field' }, h('label', {}, 'Custom Footer Text'), footerIn)
       ),
+      h('div', { class: 'field full' }, h('label', {}, 'Public Manual Contact Note'), contactIn),
       h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
         h('button', {
           type: 'button', class: 'btn filled',
@@ -2162,8 +2239,10 @@
             inst.branding = {
               logoUrl: finalLogo,
               logoLinkUrl: logoLinkIn.value.trim(),
-              headerStyle: headerStyleIn.value,
+              headerStyle: 'banner',
               bannerCentered: centeredIn.value === 'true',
+              mastBg: mastBgIn.value,
+              brandAccent: brandAccentIn.value,
               headerBg: headerBgIn.value,
               headerFg: headerFgIn.value,
               uiFont: uiFontIn.value,
@@ -2174,6 +2253,7 @@
             };
             saveState('Updated institutional branding for ' + inst.name, 'Branding');
             applyBrand();
+            renderSetup();
             toast('Saved branding settings');
           }
         }, 'Save Branding'),
@@ -2185,29 +2265,11 @@
             logoUrlIn.value = '';
             if (inst.branding) inst.branding.logoUrl = '';
             applyBrand();
+            renderSetup();
             toast('Cleared logo image');
           }
         }, 'Clear Logo'),
-        h('button', {
-          type: 'button', class: 'btn tonal sm',
-          onclick: () => {
-            const pkg = {
-              schema: 'open-policy-brand-package-v1',
-              name: inst.name,
-              shortName: inst.shortName,
-              type: inst.type,
-              accentColor: inst.accentColor,
-              governingBody: inst.governingBody,
-              areas: inst.areas,
-              branding: getBranding()
-            };
-            downloadFile((inst.shortName || 'brand').toLowerCase() + '_brand_package.json', JSON.stringify(pkg, null, 2), 'application/json');
-            toast('Exported reusable Brand Package JSON');
-          }
-        }, 'Export Brand Package (.json)'),
-        h('button', { type: 'button', class: 'btn outlined sm', onclick: () => brandPkgIn.click() }, 'Import Brand Package (.json)'),
-        logoFileIn,
-        brandPkgIn
+        logoFileIn
       )
     );
 

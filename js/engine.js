@@ -627,6 +627,203 @@ window.PolicyEngine = (function () {
     throw new Error('Remote endpoint did not return a valid policy library state.');
   }
 
+  /* ---------- Brand Package Parser (.zip & .json) + WCAG Contrast ---------- */
+  function hexToRgb(hex) {
+    const clean = String(hex || '').replace('#', '').trim();
+    if (!/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(clean)) return null;
+    const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean;
+    const n = parseInt(full, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function luminance(rgb) {
+    const a = rgb.map(v => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2];
+  }
+
+  function contrastRatio(hexA, hexB) {
+    const a = hexToRgb(hexA);
+    const b = hexToRgb(hexB);
+    if (!a || !b) return null;
+    const l1 = luminance(a);
+    const l2 = luminance(b);
+    const hi = Math.max(l1, l2);
+    const lo = Math.min(l1, l2);
+    return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
+  }
+
+  function parseBrandPackageJson(pkg) {
+    if (!pkg || typeof pkg !== 'object') throw new Error('Expected a JSON object.');
+    const out = { branding: {} };
+    if (pkg.name || pkg.districtName || pkg.institutionName) {
+      out.name = pkg.name || pkg.districtName || pkg.institutionName;
+    }
+    if (pkg.shortName || pkg.acronym || pkg.code) out.shortName = pkg.shortName || pkg.acronym || pkg.code;
+    if (pkg.type) out.type = pkg.type;
+    if (pkg.governingBody) out.governingBody = pkg.governingBody;
+    if (Array.isArray(pkg.areas) && pkg.areas.length) out.areas = pkg.areas;
+    if (Array.isArray(pkg.signoffs) && pkg.signoffs.length) out.signoffs = pkg.signoffs;
+
+    // Support both Open Policy Library schema and Nic's tokens/colors.json schema
+    const c = pkg.colors || pkg.palette || pkg.tokens || {};
+    const mastBg = (pkg.branding && pkg.branding.mastBg) || c.navy || c.night || c.masthead || c.dark || c.primaryDark || '';
+    const accent = (pkg.branding && pkg.branding.brandAccent) || c.amber || c.gold || c.accent || c.secondary || '';
+    const primary = pkg.accentColor || c.link || c.primary || c.brand || mastBg || '';
+
+    if (primary) out.accentColor = primary;
+    if (pkg.branding && typeof pkg.branding === 'object') {
+      Object.assign(out.branding, pkg.branding);
+    }
+    if (mastBg) {
+      out.branding.mastBg = mastBg;
+      if (!out.branding.headerBg) out.branding.headerBg = mastBg;
+    }
+    if (accent) out.branding.brandAccent = accent;
+    if (pkg.logoUrl || pkg.logo) out.branding.logoUrl = pkg.logoUrl || pkg.logo;
+    if (pkg.fonts && typeof pkg.fonts === 'object') {
+      if (pkg.fonts.ui || pkg.fonts.display) out.branding.uiFont = pkg.fonts.ui || pkg.fonts.display;
+      if (pkg.fonts.body || pkg.fonts.doc) out.branding.docFont = pkg.fonts.body || pkg.fonts.doc;
+    }
+    return out;
+  }
+
+  async function inflateRawBytes(bytes) {
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('Browser does not support native ZIP decompression.');
+    }
+    const ds = new DecompressionStream('deflate-raw');
+    const writer = ds.writable.getWriter();
+    writer.write(bytes);
+    writer.close();
+    const chunks = [];
+    const reader = ds.readable.getReader();
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+    }
+    const total = chunks.reduce((s, c) => s + c.length, 0);
+    const out = new Uint8Array(total);
+    let off = 0;
+    for (const ch of chunks) { out.set(ch, off); off += ch.length; }
+    return out;
+  }
+
+  function bytesToBase64(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin);
+  }
+
+  async function unzipEntries(arrayBuffer) {
+    const view = new DataView(arrayBuffer);
+    const u8 = new Uint8Array(arrayBuffer);
+    // Locate End of Central Directory (0x06054b50)
+    let eocd = -1;
+    for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65558); i--) {
+      if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('Not a valid ZIP archive.');
+    const cdCount = view.getUint16(eocd + 10, true);
+    let ptr = view.getUint32(eocd + 16, true);
+    const dec = new TextDecoder();
+    const files = {};
+
+    for (let k = 0; k < cdCount; k++) {
+      if (view.getUint32(ptr, true) !== 0x02014b50) break;
+      const method = view.getUint16(ptr + 10, true);
+      const compSize = view.getUint32(ptr + 20, true);
+      const nameLen = view.getUint16(ptr + 28, true);
+      const extraLen = view.getUint16(ptr + 30, true);
+      const commentLen = view.getUint16(ptr + 32, true);
+      const localOff = view.getUint32(ptr + 42, true);
+      const name = dec.decode(u8.subarray(ptr + 46, ptr + 46 + nameLen));
+      ptr += 46 + nameLen + extraLen + commentLen;
+
+      if (name.endsWith('/') || name.includes('__MACOSX')) continue;
+      const lNameLen = view.getUint16(localOff + 26, true);
+      const lExtraLen = view.getUint16(localOff + 28, true);
+      const dataStart = localOff + 30 + lNameLen + lExtraLen;
+      const raw = u8.subarray(dataStart, dataStart + compSize);
+      if (method === 0) files[name] = raw;
+      else if (method === 8) files[name] = await inflateRawBytes(raw);
+    }
+    return files;
+  }
+
+  async function parseBrandPackageZip(arrayBuffer) {
+    const entries = await unzipEntries(arrayBuffer);
+    const names = Object.keys(entries);
+    const dec = new TextDecoder();
+    const findFile = rx => names.find(n => rx.test(n));
+
+    let result = { branding: {}, detectedFiles: [] };
+
+    // 1. Check for brand.json / brand-package.json / colors.json
+    const jsonName = findFile(/(?:brand(?:-package)?|tokens\/colors|colors)\.json$/i);
+    if (jsonName) {
+      const parsed = JSON.parse(dec.decode(entries[jsonName]));
+      result = Object.assign(result, parseBrandPackageJson(parsed));
+      result.detectedFiles.push(jsonName);
+    }
+
+    // 2. Check for brand.css tokens if any colors are still missing
+    const cssName = findFile(/(?:brand|tokens|schemes)\.css$/i);
+    if (cssName) {
+      const css = dec.decode(entries[cssName]);
+      const pickVar = rx => { const m = css.match(rx); return m ? m[1].trim() : ''; };
+      const navy = pickVar(/--[a-z0-9-]*(?:navy|night|masthead|primary-dark)\s*:\s*(#[0-9a-f]{3,6})/i);
+      const accent = pickVar(/--[a-z0-9-]*(?:amber|gold|accent)\s*:\s*(#[0-9a-f]{3,6})/i);
+      const link = pickVar(/--[a-z0-9-]*(?:link|primary)\s*:\s*(#[0-9a-f]{3,6})/i);
+      if (navy && !result.branding.mastBg) { result.branding.mastBg = navy; result.branding.headerBg = navy; }
+      if (accent && !result.branding.brandAccent) result.branding.brandAccent = accent;
+      if (link && !result.accentColor) result.accentColor = link;
+      result.detectedFiles.push(cssName);
+    }
+
+    // 3. Check BRAND.md for institution title
+    const mdName = findFile(/brand\.md$/i);
+    if (mdName && !result.name) {
+      const md = dec.decode(entries[mdName]);
+      const h1 = md.match(/^#\s+(.+)$/m);
+      if (h1) result.name = h1[1].replace(/\s*Brand\s*(?:Guide|Package|System).*$/i, '').trim();
+      result.detectedFiles.push(mdName);
+    }
+
+    // 4. Pick best logo SVG or PNG (prefer on-dark / primary / crest / mark)
+    const logoCandidates = names.filter(n => /\.(svg|png)$/i.test(n) && !/favicon|icon-\d+|1680|1024/i.test(n));
+    const scoredLogos = logoCandidates.map(n => {
+      let score = 0;
+      if (/\.svg$/i.test(n)) score += 30;
+      if (/on-dark|white/i.test(n)) score += 20;
+      if (/primary|crest|seal|mark|logo/i.test(n)) score += 15;
+      if (/lockup/i.test(n)) score += 5;
+      if (/one-color/i.test(n)) score -= 8;
+      return { name: n, score };
+    }).sort((a, b) => b.score - a.score);
+
+    const bestLogo = scoredLogos[0]?.name || findFile(/\.(svg|png)$/i);
+    if (bestLogo && !result.branding.logoUrl) {
+      const bytes = entries[bestLogo];
+      if (/\.svg$/i.test(bestLogo)) {
+        result.branding.logoUrl = 'data:image/svg+xml;base64,' + bytesToBase64(bytes);
+      } else {
+        result.branding.logoUrl = 'data:image/png;base64,' + bytesToBase64(bytes);
+      }
+      result.detectedFiles.push(bestLogo);
+    }
+
+    if (!result.detectedFiles.length) {
+      throw new Error('No recognized brand tokens (colors.json, brand.json, brand.css) or logo files found in ZIP.');
+    }
+    return result;
+  }
+
   return {
     escapeHtml,
     diffWords,
@@ -639,6 +836,9 @@ window.PolicyEngine = (function () {
     parseTextPolicy,
     parseCsvRegister,
     pushRemoteSync,
-    pullRemoteSync
+    pullRemoteSync,
+    contrastRatio,
+    parseBrandPackageJson,
+    parseBrandPackageZip
   };
 })();
