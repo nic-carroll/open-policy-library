@@ -1962,6 +1962,114 @@
     if (!['tracked', 'clean', 'compare', 'published'].includes(UI.draftMode)) UI.draftMode = 'tracked';
     if (!UI.draftLayout) UI.draftLayout = 'published_box';
 
+    // Structural (topic level) tracking: add, remove, move whole sections
+    const tracking = rev.trackChanges !== false;
+    rev.paragraphs = rev.paragraphs || [];
+    rev.paragraphs.forEach((x, i) => { if (x.origPos === undefined && x.status !== 'added') x.origPos = i + 1; });
+    function sectionLabel(para) { return para.num ? para.num + ' ' + (para.heading || '') : (para.heading || 'Section'); }
+    function logStructural(kind, para, rationale, extra) {
+      rev.changes = rev.changes || [];
+      rev.changes.push(Object.assign({
+        id: 'chg-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+        kind: kind,
+        paraId: para.id,
+        category: 'Structure',
+        author: activeUser().name,
+        at: new Date().toISOString(),
+        oldText: kind === 'add' ? '' : E.stripMarkupToClean(para.text || ''),
+        newText: kind === 'remove' ? '' : E.stripMarkupToClean(para.text || ''),
+        rationale: rationale,
+        decision: 'pending',
+        decidedBy: '',
+        decidedAt: ''
+      }, extra || {}));
+    }
+    function dropPendingFor(paraId, kind) {
+      rev.changes = (rev.changes || []).filter(c => !(c.paraId === paraId && c.kind === kind && c.decision === 'pending'));
+    }
+    function addSectionAt(atIdx, heading) {
+      const nid = 'p' + Date.now().toString(36);
+      const np = { id: nid, num: '', heading: heading || 'New Section', baseText: '', text: '' };
+      if (tracking) np.status = 'added';
+      rev.paragraphs.splice(atIdx, 0, np);
+      if (tracking) logStructural('add', np, 'Added new section at position ' + (atIdx + 1));
+      UI.editingParaId = nid;
+      rev.updated = new Date().toISOString();
+      saveState('Added section to revision "' + rev.title + '"', 'Edit');
+      renderDraftEditor();
+    }
+    function removeSectionAt(idx) {
+      const para = rev.paragraphs[idx];
+      if (!para) return;
+      if (!tracking || para.status === 'added') {
+        rev.paragraphs.splice(idx, 1);
+        rev.changes = (rev.changes || []).filter(c => !(c.paraId === para.id && c.decision === 'pending'));
+      } else {
+        para.status = 'removed';
+        logStructural('remove', para, 'Removed section ' + sectionLabel(para));
+      }
+      UI.editingParaId = null;
+      rev.updated = new Date().toISOString();
+      saveState('Removed section "' + para.heading + '"', 'Edit');
+      renderDraftEditor();
+      toast(tracking && para.status === 'removed' ? 'Section marked as removed in the redline' : 'Removed section');
+    }
+    function restoreSection(para) {
+      para.status = undefined;
+      (rev.changes || []).forEach(c => {
+        if (c.paraId === para.id && c.kind === 'remove' && c.decision === 'pending') {
+          c.decision = 'rejected'; c.decidedBy = activeUser().name; c.decidedAt = new Date().toISOString();
+        }
+      });
+      saveState('Restored section "' + para.heading + '"', 'Edit');
+      renderDraftEditor();
+    }
+    function moveSection(from, to) {
+      if (from === to || to < 0 || to >= rev.paragraphs.length) return;
+      const [m] = rev.paragraphs.splice(from, 1);
+      rev.paragraphs.splice(to, 0, m);
+      if (tracking && m.status !== 'added') {
+        if (m.movedFrom === undefined) m.movedFrom = m.origPos || (from + 1);
+        dropPendingFor(m.id, 'move');
+        if (m.movedFrom === to + 1) {
+          m.movedFrom = undefined;
+        } else {
+          logStructural('move', m, 'Moved section ' + sectionLabel(m) + ' from position ' + m.movedFrom + ' to position ' + (to + 1), { fromPos: m.movedFrom, toPos: to + 1 });
+        }
+      }
+      rev.updated = new Date().toISOString();
+      saveState('Moved section "' + m.heading + '" to position ' + (to + 1), 'Edit');
+      renderDraftEditor();
+      toast('Moved section to position ' + (to + 1));
+    }
+    function applyDecision(c, decision) {
+      c.decision = decision;
+      c.decidedBy = activeUser().name;
+      c.decidedAt = new Date().toISOString();
+      const idx = rev.paragraphs.findIndex(x => x.id === c.paraId);
+      const para = idx >= 0 ? rev.paragraphs[idx] : null;
+      if (!para) return;
+      const kind = c.kind || 'text';
+      if (kind === 'text') {
+        para.text = decision === 'accepted' ? E.stripMarkupToClean(c.newText) : c.oldText;
+      } else if (kind === 'add') {
+        if (decision === 'accepted') para.status = undefined;
+        else rev.paragraphs.splice(idx, 1);
+      } else if (kind === 'remove') {
+        if (decision === 'accepted') rev.paragraphs.splice(idx, 1);
+        else para.status = undefined;
+      } else if (kind === 'move') {
+        if (decision === 'accepted') {
+          para.movedFrom = undefined;
+        } else {
+          const back = Math.max(0, Math.min(rev.paragraphs.length - 1, (c.fromPos || 1) - 1));
+          rev.paragraphs.splice(idx, 1);
+          rev.paragraphs.splice(back, 0, para);
+          para.movedFrom = undefined;
+        }
+      }
+    }
+
     const head = h('div', { class: 'view-head' },
       h('div', { class: 'text' },
         h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' },
@@ -2135,7 +2243,7 @@
           h('button', {
             type: 'button', class: 'btn outlined sm',
             onclick: () => {
-              const txt = E.exportPolicyText(p || { title: rev.title, number: 'DRAFT' }, rev.paragraphs, UI.draftMode === 'tracked' ? 'redline' : 'clean');
+              const txt = E.exportPolicyText(p || { title: rev.title, number: 'DRAFT' }, UI.draftMode === 'tracked' ? rev.paragraphs : rev.paragraphs.filter(x => x.status !== 'removed'), UI.draftMode === 'tracked' ? 'redline' : 'clean');
               downloadFile(((p && p.number) || 'policy').replace(/[^a-z0-9_-]/gi, '_') + '_' + UI.draftMode + '.txt', txt, 'text/plain;charset=utf-8');
               toast('Downloaded TXT copy');
             }
@@ -2184,62 +2292,227 @@
       );
     }
 
-    // Inline Paragraph Editor helper
+    // Inline Paragraph Editor helper: live track changes editor
+    // Typing inserts green text, deleting strikes text in red, and selecting text shows a floating markup toolbar.
     function buildInlineEditor(para, idx) {
       const numIn = h('input', { class: 'ipe-num-in', placeholder: 'No.', value: para.num || '' });
       const headIn = h('input', { class: 'ipe-num-in', style: 'flex:1;width:100%', placeholder: 'Section heading', value: para.heading || '' });
-      const ta = h('textarea', { class: 'ipe-textarea', rows: '5' }, para.text || '');
+      const startHtml = (para.text || para.baseText)
+        ? E.renderRichRedlineHtml(para.baseText, para.text, 'tracked')
+        : '';
+      const ed = h('div', { class: 'ipe-rich', contenteditable: 'true', spellcheck: 'true', html: startHtml, 'data-placeholder': 'Type the section text here' });
+      const floatBar = h('div', { class: 'ipe-float', hidden: true });
+      const wrap = h('div', { class: 'ipe-rich-wrap' }, ed, floatBar);
+      const trackLive = tracking && para.status !== 'added';
 
-      function wrapSelection(prefix, suffix) {
-        const start = ta.selectionStart;
-        const end = ta.selectionEnd;
-        if (start === end) {
-          toast('Highlight words inside the paragraph first to mark them.');
+      function serialize(node) {
+        let out = '';
+        node.childNodes.forEach(n => {
+          if (n.nodeType === 3) { out += n.nodeValue; return; }
+          if (n.nodeType !== 1) return;
+          const tag = n.tagName;
+          if (tag === 'BR') { out += '\n'; return; }
+          const inner = n.textContent;
+          if (!inner && tag !== 'DIV' && tag !== 'P') return;
+          if (tag === 'INS' || n.classList.contains('redline-add')) out += '[+' + inner + '+]';
+          else if (tag === 'DEL' || n.classList.contains('redline-del')) out += '[-' + inner + '-]';
+          else if (n.classList.contains('redline-moved')) out += '[~' + inner + '~]';
+          else if (tag === 'DIV' || tag === 'P') out += (out && !out.endsWith('\n') ? '\n' : '') + serialize(n);
+          else out += serialize(n);
+        });
+        return out;
+      }
+      function closestMark(node, sel) {
+        while (node && node !== ed) {
+          if (node.nodeType === 1 && node.matches(sel)) return node;
+          node = node.parentNode;
+        }
+        return null;
+      }
+      function placeCaret(node, offset) {
+        const s = window.getSelection();
+        const r = document.createRange();
+        r.setStart(node, offset);
+        r.collapse(true);
+        s.removeAllRanges();
+        s.addRange(r);
+      }
+      function strikeRange(range, caretAtStart) {
+        // Text that was added in this draft simply disappears; original text gets a red strike.
+        const frag = range.extractContents();
+        const keep = document.createDocumentFragment();
+        frag.childNodes.forEach(n => {
+          if (n.nodeType === 1 && (n.tagName === 'INS' || n.classList.contains('redline-add'))) return;
+          const t = n.textContent;
+          if (t) keep.appendChild(document.createTextNode(t));
+        });
+        const txt = keep.textContent;
+        if (!txt) return;
+        let del = h('del', { class: 'redline-del' }, txt);
+        range.insertNode(del);
+        // Merge with neighboring struck text so the redline reads as one strike
+        const isDel = n => n && n.nodeType === 1 && (n.tagName === 'DEL' || n.classList.contains('redline-del'));
+        if (isDel(del.previousSibling)) { const pv = del.previousSibling; pv.textContent += del.textContent; del.remove(); del = pv; }
+        if (isDel(del.nextSibling)) { const nx = del.nextSibling; del.textContent += nx.textContent; nx.remove(); }
+        if (caretAtStart) {
+          const r = document.createRange(); r.setStartBefore(del); r.collapse(true);
+          const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+        } else {
+          const r = document.createRange(); r.setStartAfter(del); r.collapse(true);
+          const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+        }
+      }
+      function insertTracked(text) {
+        const s = window.getSelection();
+        if (!s.rangeCount) return;
+        let range = s.getRangeAt(0);
+        if (!range.collapsed) { strikeRange(range, false); range = s.getRangeAt(0); }
+        const inDel = closestMark(range.startContainer, 'del, .redline-del');
+        if (inDel) { range.setStartAfter(inDel); range.collapse(true); }
+        const inIns = closestMark(range.startContainer, 'ins, .redline-add');
+        if (inIns) {
+          const tn = document.createTextNode(text);
+          range.insertNode(tn);
+          placeCaret(tn, tn.length);
+          ed.normalize();
           return;
         }
-        const val = ta.value;
-        const sel = val.slice(start, end);
-        const cleanSel = sel.replace(/^\[[-+~]|[-+~]\]$/g, '');
-        const rep = prefix ? (prefix + cleanSel + suffix) : E.stripMarkupToClean(sel);
-        ta.value = val.slice(0, start) + rep + val.slice(end);
-        ta.focus();
-        ta.setSelectionRange(start, start + rep.length);
+        const ins = h('ins', { class: 'redline-add' }, text);
+        range.insertNode(ins);
+        placeCaret(ins.firstChild, text.length);
+      }
+      ed.addEventListener('beforeinput', e => {
+        if (!trackLive) return;
+        const t = e.inputType;
+        if (t === 'insertText' || t === 'insertReplacementText') {
+          e.preventDefault();
+          insertTracked(e.data || (e.dataTransfer && e.dataTransfer.getData('text/plain')) || '');
+        } else if (t === 'insertFromPaste' || t === 'insertFromDrop') {
+          e.preventDefault();
+          const txt = e.dataTransfer ? e.dataTransfer.getData('text/plain') : '';
+          if (txt) insertTracked(txt);
+        } else if (t === 'insertLineBreak' || t === 'insertParagraph') {
+          e.preventDefault();
+          insertTracked('\n');
+        } else if (t.startsWith('delete')) {
+          e.preventDefault();
+          const s = window.getSelection();
+          if (!s.rangeCount) return;
+          const backward = t.includes('Backward');
+          if (s.isCollapsed) {
+            const unit = t.includes('Word') ? 'word' : 'character';
+            s.modify('extend', backward ? 'backward' : 'forward', unit);
+          }
+          if (s.isCollapsed) return;
+          const range = s.getRangeAt(0);
+          const inIns = closestMark(range.commonAncestorContainer, 'ins, .redline-add');
+          if (inIns) { range.deleteContents(); if (!inIns.textContent) inIns.remove(); return; }
+          // Skip over text already struck so repeated Backspace keeps walking left
+          strikeRange(range, backward);
+        }
+      });
+      if (!trackLive) {
+        ed.addEventListener('paste', e => {
+          e.preventDefault();
+          document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain'));
+        });
       }
 
+      function selInEditor() {
+        const s = window.getSelection();
+        if (!s.rangeCount || s.isCollapsed) return null;
+        const r = s.getRangeAt(0);
+        return ed.contains(r.commonAncestorContainer) ? r : null;
+      }
+      function wrapSel(kind) {
+        const r = selInEditor();
+        if (!r) { toast('Highlight words inside the paragraph first to mark them.'); return; }
+        const txt = r.toString();
+        r.deleteContents();
+        let node;
+        if (kind === 'clear') node = document.createTextNode(txt);
+        else if (kind === 'add') node = h('ins', { class: 'redline-add' }, txt);
+        else if (kind === 'del') node = h('del', { class: 'redline-del' }, txt);
+        else node = h('span', { class: 'redline-moved' }, txt);
+        r.insertNode(node);
+        ed.normalize();
+        floatBar.hidden = true;
+        ed.focus();
+      }
+      const mk = (label, cls, fn) => h('button', { type: 'button', class: 'ipe-pill ' + cls, onmousedown: e => e.preventDefault(), onclick: fn }, label);
+      const markButtons = () => [
+        mk('Strike', 'strike', () => wrapSel('del')),
+        mk('Cut', '', () => {
+          const r = selInEditor();
+          if (r && navigator.clipboard) navigator.clipboard.writeText(r.toString()).catch(() => {});
+          wrapSel('del');
+          toast('Copied selection and struck it through');
+        }),
+        mk('Mark Moved', 'moved', () => wrapSel('mov')),
+        mk('Mark New', 'added', () => wrapSel('add')),
+        mk('Clear', '', () => wrapSel('clear'))
+      ];
+      floatBar.append(...markButtons());
+      function updateFloat() {
+        const r = selInEditor();
+        if (!r || !r.toString().trim()) { floatBar.hidden = true; return; }
+        const rect = r.getBoundingClientRect();
+        const box = wrap.getBoundingClientRect();
+        floatBar.hidden = false;
+        const fw = floatBar.offsetWidth || 340;
+        let left = rect.left - box.left + rect.width / 2 - fw / 2;
+        left = Math.max(0, Math.min(left, box.width - fw));
+        floatBar.style.left = left + 'px';
+        floatBar.style.top = Math.max(-44, rect.top - box.top - 44) + 'px';
+      }
+      ed.addEventListener('mouseup', () => setTimeout(updateFloat, 0));
+      ed.addEventListener('keyup', e => { if (e.shiftKey || e.key.startsWith('Arrow')) updateFloat(); });
+      ed.addEventListener('blur', () => setTimeout(() => { if (!selInEditor()) floatBar.hidden = true; }, 150));
+
       function commitSave() {
-        const prev = para.text;
-        const next = ta.value.trim();
+        const prev = para.text || '';
+        let next = serialize(ed).replace(/\u00a0/g, ' ').trim();
+        // Collapse empty marks and merge redundant pieces
+        next = next.replace(/\[\+\+\]|\[--\]|\[~~\]/g, '');
+        next = next.replace(/-\]\[-/g, '').replace(/\+\]\[\+/g, '').replace(/~\]\[~/g, '');
+        if (!E.hasManualMarkup(next) && next === E.stripMarkupToClean(para.baseText || '')) next = para.baseText || next;
         para.num = numIn.value.trim();
         para.heading = headIn.value.trim() || para.heading;
         if (next !== prev) {
           para.text = next;
-          if (rev.trackChanges !== false) {
+          if (tracking && para.status !== 'added') {
             rev.changes = rev.changes || [];
             rev.changes.push({
               id: 'chg-' + Date.now().toString(36),
+              kind: 'text',
               paraId: para.id,
               category: categories[0] || 'General language',
               author: activeUser().name,
               at: new Date().toISOString(),
               oldText: prev,
               newText: next,
-              rationale: 'Edited inline in paragraph ' + (para.num || para.heading),
+              rationale: 'Edited inline in ' + (para.num || para.heading),
               decision: 'pending',
               decidedBy: '',
               decidedAt: ''
             });
+          } else if (!tracking) {
+            para.text = E.stripMarkupToClean(next);
+            para.baseText = para.text;
           } else {
-            para.baseText = E.stripMarkupToClean(next);
+            para.text = E.stripMarkupToClean(next);
           }
           rev.updated = new Date().toISOString();
           saveState('Edited paragraph "' + para.heading + '" in "' + rev.title + '"', 'Edit');
           toast('Saved paragraph edit');
+        } else {
+          saveState('Updated heading for "' + para.heading + '"', 'Edit');
         }
         UI.editingParaId = null;
         renderDraftEditor();
       }
 
-      ta.addEventListener('keydown', e => {
+      ed.addEventListener('keydown', e => {
         if (e.key === 'Escape') { UI.editingParaId = null; renderDraftEditor(); }
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commitSave(); }
       });
@@ -2249,165 +2522,212 @@
         onchange: e => {
           const targetIdx = parseInt(e.target.value, 10);
           if (isNaN(targetIdx) || targetIdx === idx) return;
-          const [moved] = rev.paragraphs.splice(idx, 1);
-          rev.paragraphs.splice(targetIdx, 0, moved);
-          saveState('Moved paragraph "' + para.heading + '" to position ' + (targetIdx + 1), 'Edit');
-          renderDraftEditor();
-          toast('Moved paragraph');
+          UI.editingParaId = null;
+          moveSection(idx, targetIdx);
         }
       },
         h('option', { value: '' }, 'Move to...'),
         rev.paragraphs.map((op, oi) => h('option', { value: String(oi), disabled: oi === idx }, (oi + 1) + '. ' + op.heading))
       );
 
-      setTimeout(() => ta.focus(), 20);
+      setTimeout(() => {
+        ed.focus();
+        const r = document.createRange();
+        r.selectNodeContents(ed);
+        r.collapse(false);
+        const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+      }, 20);
 
-      return h('div', { class: 'inline-para-editor no-print' },
+      return h('div', { class: 'inline-para-editor no-print', id: 'para-' + para.id },
         h('div', { class: 'ipe-top' },
-          h('span', { class: 'ipe-label' }, 'Paragraph'),
-          h('div', { class: 'ipe-markup-bar' },
-            h('button', { type: 'button', class: 'ipe-pill strike', onclick: () => wrapSelection('[-', '-]') }, 'Strike'),
-            h('button', {
-              type: 'button', class: 'ipe-pill',
-              onclick: () => {
-                const start = ta.selectionStart, end = ta.selectionEnd;
-                if (start === end) { toast('Highlight words to cut.'); return; }
-                const sel = ta.value.slice(start, end);
-                if (navigator.clipboard) navigator.clipboard.writeText(sel).catch(() => {});
-                wrapSelection('[-', '-]');
-                toast('Copied selection and struck through');
-              }
-            }, 'Cut'),
-            h('button', { type: 'button', class: 'ipe-pill moved', onclick: () => wrapSelection('[~', '~]') }, 'Mark Moved'),
-            h('button', { type: 'button', class: 'ipe-pill added', onclick: () => wrapSelection('[+', '+]') }, 'Mark New'),
-            h('button', { type: 'button', class: 'ipe-pill', onclick: () => wrapSelection('', '') }, 'Clear')
-          ),
+          h('span', { class: 'ipe-label' }, para.status === 'added' ? 'New Section' : 'Paragraph'),
+          h('div', { class: 'ipe-markup-bar' }, ...markButtons()),
           h('button', { type: 'button', class: 'ipe-pill', onclick: () => { UI.editingParaId = null; renderDraftEditor(); } }, '\u00d7')
         ),
         h('div', { style: 'display:grid;grid-template-columns:74px 1fr;gap:8px' }, numIn, headIn),
-        ta,
+        wrap,
         h('div', { class: 'ipe-actions' },
           h('button', { type: 'button', class: 'ipe-btn save', onclick: commitSave }, 'Save'),
           h('button', { type: 'button', class: 'ipe-btn', onclick: () => { UI.editingParaId = null; renderDraftEditor(); } }, 'Cancel'),
-          h('button', {
-            type: 'button', class: 'ipe-btn',
-            onclick: () => {
-              const nid = 'p' + Date.now().toString(36);
-              rev.paragraphs.splice(idx + 1, 0, { id: nid, num: '', heading: 'New Paragraph', baseText: '', text: '' });
-              UI.editingParaId = nid;
-              saveState('Inserted new paragraph below "' + para.heading + '"', 'Edit');
-              renderDraftEditor();
-            }
-          }, 'Add paragraph below'),
-          h('button', {
-            type: 'button', class: 'ipe-btn', disabled: idx === 0,
-            onclick: () => {
-              if (idx > 0) {
-                const [m] = rev.paragraphs.splice(idx, 1);
-                rev.paragraphs.splice(idx - 1, 0, m);
-                saveState('Moved paragraph up', 'Edit');
-                renderDraftEditor();
-              }
-            }
-          }, 'Move up'),
-          h('button', {
-            type: 'button', class: 'ipe-btn', disabled: idx >= rev.paragraphs.length - 1,
-            onclick: () => {
-              if (idx < rev.paragraphs.length - 1) {
-                const [m] = rev.paragraphs.splice(idx, 1);
-                rev.paragraphs.splice(idx + 1, 0, m);
-                saveState('Moved paragraph down', 'Edit');
-                renderDraftEditor();
-              }
-            }
-          }, 'Move down'),
-          h('button', {
-            type: 'button', class: 'ipe-btn remove',
-            onclick: () => {
-              rev.paragraphs.splice(idx, 1);
-              UI.editingParaId = null;
-              saveState('Removed paragraph "' + para.heading + '"', 'Edit');
-              renderDraftEditor();
-              toast('Removed paragraph');
-            }
-          }, 'Remove paragraph'),
+          h('button', { type: 'button', class: 'ipe-btn', onclick: () => addSectionAt(idx + 1) }, 'Add section below'),
+          h('button', { type: 'button', class: 'ipe-btn', disabled: idx === 0, onclick: () => moveSection(idx, idx - 1) }, 'Move up'),
+          h('button', { type: 'button', class: 'ipe-btn', disabled: idx >= rev.paragraphs.length - 1, onclick: () => moveSection(idx, idx + 1) }, 'Move down'),
+          h('button', { type: 'button', class: 'ipe-btn remove', onclick: () => removeSectionAt(idx) }, 'Remove section'),
           moveSelect
         ),
-        h('div', { class: 'ipe-hint' }, 'Type in the paragraph: additions show green, deletions show red strikethrough, moved text shows blue. Highlight words to mark them by hand. Enter saves, Shift+Enter adds a line break, Esc cancels.')
+        h('div', { class: 'ipe-hint' }, trackLive
+          ? 'Type in the paragraph: what you add shows green, what you delete shows a red strike. Select any words to mark them red, blue, or green by hand. Enter saves, Shift+Enter adds a line break, Esc cancels.'
+          : 'This is a new section, so everything you type counts as added. Enter saves, Esc cancels.')
       );
     }
 
-    // Document paragraphs
+    // Document paragraphs (with topic level redlines: added, removed, moved sections)
+    const showMarks = UI.draftMode === 'tracked' || UI.draftMode === 'compare';
+    const editable = canEdit() && UI.draftMode !== 'published';
+    const visibleParas = (rev.paragraphs || []).map((para, idx) => ({ para, idx })).filter(({ para }) => {
+      if (UI.draftMode === 'clean' && para.status === 'removed') return false;
+      if (UI.draftMode === 'published' && para.status === 'added') return false;
+      return true;
+    });
+
+    function ghostFor(mp) {
+      return h('div', { class: 'para-ghost no-print' },
+        h('span', { class: 'ghost-tag' }, 'Moved from here'),
+        h('span', {}, sectionLabel(mp) + ' now sits at position ' + (rev.paragraphs.indexOf(mp) + 1)),
+        h('button', { type: 'button', class: 'btn text sm', onclick: () => {
+          const el = document.getElementById('para-' + mp.id);
+          if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash-target'); setTimeout(() => el.classList.remove('flash-target'), 1800); }
+        } }, 'Go to it')
+      );
+    }
+
+    function showSelectionComment(block, para, selTxt) {
+      document.querySelectorAll('.sel-comment-pill').forEach(x => x.remove());
+      const s = window.getSelection();
+      if (!s.rangeCount) return;
+      const rect = s.getRangeAt(0).getBoundingClientRect();
+      const box = block.getBoundingClientRect();
+      const pill = h('button', {
+        type: 'button', class: 'sel-comment-pill no-print',
+        style: 'left:' + Math.max(0, rect.right - box.left - 40) + 'px;top:' + Math.max(-30, rect.top - box.top - 36) + 'px',
+        onmousedown: e => e.preventDefault(),
+        onclick: e => { e.stopPropagation(); pill.remove(); openCommentModal(rev, para, selTxt); }
+      }, '+ Comment');
+      block.appendChild(pill);
+      setTimeout(() => document.addEventListener('mousedown', function off(ev) {
+        if (ev.target !== pill) { pill.remove(); document.removeEventListener('mousedown', off); }
+      }), 0);
+    }
+
+    function paraBlock(para, idx) {
+      if (UI.editingParaId === para.id && editable) return buildInlineEditor(para, idx);
+      const paraChanges = (rev.changes || []).filter(c => c.paraId === para.id);
+      const latestChange = paraChanges[paraChanges.length - 1];
+      const hasDiff = para.baseText !== para.text;
+      const paraCmts = (rev.comments || []).filter(c => c.paraId === para.id);
+      const isAdded = showMarks && para.status === 'added';
+      const isRemoved = showMarks && para.status === 'removed';
+      const isMoved = showMarks && para.movedFrom !== undefined && para.status !== 'removed';
+      const bodyHtml = isRemoved
+        ? '<del class="redline-del">' + E.escapeHtml(E.stripMarkupToClean(para.text || '')) + '</del>'
+        : isAdded
+          ? '<ins class="redline-add">' + E.escapeHtml(E.stripMarkupToClean(para.text || '')) + '</ins>'
+          : E.renderRichRedlineHtml(para.baseText, para.text, UI.draftMode);
+
+      const cls = ['para-block'];
+      if (hasDiff && showMarks) cls.push('has-change');
+      if (isAdded) cls.push('sec-added');
+      if (isRemoved) cls.push('sec-removed');
+      if (isMoved) cls.push('sec-moved');
+
+      const tools = editable && !isRemoved ? h('div', { class: 'para-tools no-print' },
+        h('button', { type: 'button', title: 'Move this section up', disabled: idx === 0, onclick: () => moveSection(idx, idx - 1) }, '\u2191 Up'),
+        h('button', { type: 'button', title: 'Move this section down', disabled: idx >= rev.paragraphs.length - 1, onclick: () => moveSection(idx, idx + 1) }, '\u2193 Down'),
+        h('button', { type: 'button', title: 'Add a new section below this one', onclick: () => addSectionAt(idx + 1) }, '+ Section below'),
+        h('button', { type: 'button', class: 'danger', title: 'Remove this section (shows as a red strike in the redline)', onclick: () => removeSectionAt(idx) }, 'Remove')
+      ) : null;
+
+      const block = h('div', {
+        id: 'para-' + para.id,
+        class: cls.join(' '),
+        style: editable && !isRemoved ? 'cursor:pointer' : '',
+        onclick: e => {
+          if (e.target.closest('button')) return;
+          const selTxt = String(window.getSelection() || '').trim();
+          if (selTxt) { showSelectionComment(block, para, selTxt); return; }
+          if (editable && !isRemoved) { UI.editingParaId = para.id; renderDraftEditor(); }
+        }
+      },
+        h('div', { class: 'para-head' },
+          h('span', { class: 'para-heading' },
+            editable && !isRemoved ? h('span', { class: 'drag-grip no-print', draggable: 'true', title: 'Drag to move this section' }, '\u283F') : null,
+            (para.num ? para.num + '  ' : '') + para.heading
+          ),
+          h('div', { class: 'no-print', style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap' },
+            isAdded ? h('span', { class: 'sec-tag add' }, 'New section') : null,
+            isRemoved ? h('span', { class: 'sec-tag del' }, 'Removed section') : null,
+            isMoved ? h('span', { class: 'sec-tag mov' }, 'Moved from position ' + para.movedFrom) : null,
+            latestChange ? h('span', { class: 'pill ' + (latestChange.decision === 'accepted' ? 'ok' : latestChange.decision === 'rejected' ? 'bad' : 'warn') }, latestChange.decision) : null,
+            isRemoved && canEdit() ? h('button', { type: 'button', class: 'btn tonal sm', onclick: () => restoreSection(para) }, 'Restore') : null,
+            editable && !isRemoved ? h('button', { type: 'button', class: 'btn text sm', onclick: () => { UI.editingParaId = para.id; renderDraftEditor(); } }, 'Edit') : null,
+            h('button', { type: 'button', class: 'btn text sm comment-pill', onclick: () => openCommentModal(rev, para) }, '+ Comment' + (paraCmts.length ? ' (' + paraCmts.length + ')' : ''))
+          )
+        ),
+        h('div', { class: 'para-body', html: bodyHtml }),
+        tools,
+        paraCmts.length ? h('div', { style: 'margin-top:8px;display:flex;flex-direction:column;gap:6px' }, paraCmts.map(cm =>
+          h('div', { style: 'background:var(--md-surface-container-low);padding:8px 10px;border-radius:8px;font-size:0.82rem' },
+            h('div', { style: 'display:flex;justify-content:space-between;gap:8px' },
+              h('strong', {}, cm.author),
+              h('span', { class: 'pill ' + (cm.status === 'resolved' ? 'ok' : 'info') }, cm.status)
+            ),
+            cm.quote ? h('p', { class: 'muted', style: 'margin-top:4px;font-style:italic' }, '\u201C' + cm.quote + '\u201D') : null,
+            h('p', { style: 'margin-top:4px' }, cm.text),
+            cm.reply ? h('p', { class: 'muted', style: 'margin-top:4px' }, 'Reply (' + cm.replyBy + '): ' + cm.reply) : null,
+            (canEdit() && cm.status !== 'resolved') ? h('button', {
+              type: 'button', class: 'btn text sm no-print', style: 'margin-top:4px',
+              onclick: () => {
+                cm.status = 'resolved';
+                saveState('Resolved comment on ' + rev.title, 'Comment');
+                renderDraftEditor();
+              }
+            }, 'Resolve') : null
+          )
+        )) : null
+      );
+
+      if (editable && !isRemoved) {
+        const grip = block.querySelector('.drag-grip');
+        if (grip) grip.addEventListener('dragstart', e => {
+          UI.dragParaIdx = idx;
+          block.classList.add('dragging');
+          if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', para.id); try { e.dataTransfer.setDragImage(block, 20, 20); } catch (err) {} }
+        });
+        if (grip) grip.addEventListener('click', e => e.stopPropagation());
+        block.addEventListener('dragend', () => { block.classList.remove('dragging'); UI.dragParaIdx = null; });
+        block.addEventListener('dragover', e => {
+          if (UI.dragParaIdx === null || UI.dragParaIdx === undefined) return;
+          e.preventDefault();
+          const r = block.getBoundingClientRect();
+          const below = e.clientY > r.top + r.height / 2;
+          block.classList.toggle('drop-below', below);
+          block.classList.toggle('drop-above', !below);
+        });
+        block.addEventListener('dragleave', () => block.classList.remove('drop-above', 'drop-below'));
+        block.addEventListener('drop', e => {
+          e.preventDefault();
+          const below = block.classList.contains('drop-below');
+          block.classList.remove('drop-above', 'drop-below');
+          const from = UI.dragParaIdx;
+          UI.dragParaIdx = null;
+          if (from === null || from === undefined) return;
+          let to = idx + (below ? 1 : 0);
+          if (from < to) to -= 1;
+          moveSection(from, to);
+        });
+      }
+      return block;
+    }
+
+    const movedParas = showMarks ? (rev.paragraphs || []).filter(x => x.movedFrom !== undefined && x.status !== 'removed') : [];
+    const sheetKids = [];
+    visibleParas.forEach(({ para, idx }, k) => {
+      movedParas.filter(mp => mp.movedFrom === k + 1 && mp !== para).forEach(mp => sheetKids.push(ghostFor(mp)));
+      sheetKids.push(paraBlock(para, idx));
+    });
+    movedParas.filter(mp => mp.movedFrom > visibleParas.length).forEach(mp => sheetKids.push(ghostFor(mp)));
+
     const docSheet = h('div', { class: 'doc-sheet' },
       paperHeader,
-      ...(rev.paragraphs || []).map((para, idx) => {
-        if (UI.editingParaId === para.id && canEdit() && UI.draftMode !== 'published') {
-          return buildInlineEditor(para, idx);
-        }
-        const paraChanges = (rev.changes || []).filter(c => c.paraId === para.id);
-        const latestChange = paraChanges[paraChanges.length - 1];
-        const hasDiff = para.baseText !== para.text;
-        const paraCmts = (rev.comments || []).filter(c => c.paraId === para.id);
-        const bodyHtml = E.renderRichRedlineHtml(para.baseText, para.text, UI.draftMode);
-
-        return h('div', {
-          id: 'para-' + para.id,
-          class: 'para-block' + (hasDiff && UI.draftMode !== 'clean' && UI.draftMode !== 'published' ? ' has-change' : ''),
-          style: canEdit() && UI.draftMode !== 'published' ? 'cursor:pointer' : '',
-          onclick: e => {
-            if (e.target.closest('button')) return;
-            if (canEdit() && UI.draftMode !== 'published') {
-              UI.editingParaId = para.id;
-              renderDraftEditor();
-            }
-          }
-        },
-          h('div', { class: 'para-head' },
-            h('span', { class: 'para-heading' }, (para.num ? para.num + '  ' : '') + para.heading),
-            h('div', { class: 'no-print', style: 'display:flex;gap:6px;align-items:center' },
-              latestChange ? h('span', { class: 'pill ' + (latestChange.decision === 'accepted' ? 'ok' : latestChange.decision === 'rejected' ? 'bad' : 'warn') }, latestChange.decision) : null,
-              (canEdit() && UI.draftMode !== 'published') ? h('button', {
-                type: 'button', class: 'btn text sm',
-                onclick: () => { UI.editingParaId = para.id; renderDraftEditor(); }
-              }, 'Edit') : null,
-              h('button', {
-                type: 'button', class: 'btn text sm',
-                onclick: () => openCommentModal(rev, para)
-              }, 'Comment' + (paraCmts.length ? ' (' + paraCmts.length + ')' : ''))
-            )
-          ),
-          h('div', { class: 'para-body', html: bodyHtml }),
-          paraCmts.length ? h('div', { style: 'margin-top:8px;display:flex;flex-direction:column;gap:6px' }, paraCmts.map(cm =>
-            h('div', { style: 'background:var(--md-surface-container-low);padding:8px 10px;border-radius:8px;font-size:0.82rem' },
-              h('div', { style: 'display:flex;justify-content:space-between;gap:8px' },
-                h('strong', {}, cm.author),
-                h('span', { class: 'pill ' + (cm.status === 'resolved' ? 'ok' : 'info') }, cm.status)
-              ),
-              h('p', { style: 'margin-top:4px' }, cm.text),
-              cm.reply ? h('p', { class: 'muted', style: 'margin-top:4px' }, 'Reply (' + cm.replyBy + '): ' + cm.reply) : null,
-              (canEdit() && cm.status !== 'resolved') ? h('button', {
-                type: 'button', class: 'btn text sm no-print', style: 'margin-top:4px',
-                onclick: () => {
-                  cm.status = 'resolved';
-                  saveState('Resolved comment on ' + rev.title, 'Comment');
-                  renderDraftEditor();
-                }
-              }, 'Resolve') : null
-            )
-          )) : null
-        );
-      }),
-      canEdit() && UI.draftMode !== 'published' ? h('div', { class: 'no-print', style: 'padding-top:6px' },
-        h('button', {
-          type: 'button', class: 'btn outlined sm',
-          onclick: () => {
-            const nid = 'p' + Date.now().toString(36);
-            rev.paragraphs.push({ id: nid, num: '', heading: 'New Section', baseText: '', text: '' });
-            UI.editingParaId = nid;
-            saveState('Added section to revision "' + rev.title + '"', 'Revision');
-            renderDraftEditor();
-          }
-        }, '+ Add Paragraph')
+      showMarks ? h('div', { class: 'redline-legend no-print' },
+        h('span', { class: 'lg add' }, 'Green = added'),
+        h('span', { class: 'lg del' }, 'Red strike = removed'),
+        h('span', { class: 'lg mov' }, 'Blue = moved'),
+        editable ? h('span', { class: 'small muted' }, 'Drag the \u283F grip, or use Up and Down, to move a whole section.') : null
+      ) : null,
+      ...sheetKids,
+      editable ? h('div', { class: 'no-print', style: 'padding-top:6px' },
+        h('button', { type: 'button', class: 'btn outlined sm', onclick: () => addSectionAt(rev.paragraphs.length) }, '+ Add Section')
       ) : null
     );
 
@@ -2449,13 +2769,7 @@
           h('button', {
             type: 'button', class: 'btn good sm',
             onclick: () => {
-              pendingList.forEach(c => {
-                c.decision = 'accepted';
-                c.decidedBy = activeUser().name;
-                c.decidedAt = new Date().toISOString();
-                const para = rev.paragraphs.find(x => x.id === c.paraId);
-                if (para) para.text = E.stripMarkupToClean(c.newText);
-              });
+              pendingList.forEach(c => applyDecision(c, 'accepted'));
               saveState('Accepted all ' + pendingList.length + ' changes on "' + rev.title + '"', 'Decision');
               renderDraftEditor();
               toast('Accepted all pending changes');
@@ -2464,13 +2778,7 @@
           h('button', {
             type: 'button', class: 'btn danger sm',
             onclick: () => {
-              pendingList.forEach(c => {
-                c.decision = 'rejected';
-                c.decidedBy = activeUser().name;
-                c.decidedAt = new Date().toISOString();
-                const para = rev.paragraphs.find(x => x.id === c.paraId);
-                if (para) para.text = c.oldText;
-              });
+              pendingList.slice().reverse().forEach(c => applyDecision(c, 'rejected'));
               saveState('Rejected all ' + pendingList.length + ' changes on "' + rev.title + '"', 'Decision');
               renderDraftEditor();
               toast('Rejected all pending changes');
@@ -2497,16 +2805,15 @@
             )
           ),
           h('div', { class: 'small muted' }, 'By ' + c.author + (c.rationale ? ' | ' + c.rationale : '')),
-          h('div', { class: 'small', html: E.renderRichRedlineHtml(c.oldText, c.newText, 'tracked') }),
+          (c.kind && c.kind !== 'text')
+            ? h('div', { class: 'struct-line ' + c.kind },
+                c.kind === 'add' ? 'New section added' : c.kind === 'remove' ? 'Whole section removed' : 'Section moved from position ' + c.fromPos + ' to ' + c.toPos)
+            : h('div', { class: 'small', html: E.renderRichRedlineHtml(c.oldText, c.newText, 'tracked') }),
           (canEdit() && c.decision === 'pending') ? h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' },
             h('button', {
               type: 'button', class: 'btn good sm',
               onclick: () => {
-                c.decision = 'accepted';
-                c.decidedBy = activeUser().name;
-                c.decidedAt = new Date().toISOString();
-                const para = rev.paragraphs.find(x => x.id === c.paraId);
-                if (para) para.text = E.stripMarkupToClean(c.newText);
+                applyDecision(c, 'accepted');
                 saveState('Accepted tracked change on "' + rev.title + '"', 'Decision');
                 renderDraftEditor();
               }
@@ -2514,11 +2821,7 @@
             h('button', {
               type: 'button', class: 'btn danger sm',
               onclick: () => {
-                c.decision = 'rejected';
-                c.decidedBy = activeUser().name;
-                c.decidedAt = new Date().toISOString();
-                const para = rev.paragraphs.find(x => x.id === c.paraId);
-                if (para) para.text = c.oldText;
+                applyDecision(c, 'rejected');
                 saveState('Rejected tracked change on "' + rev.title + '"', 'Decision');
                 renderDraftEditor();
               }
@@ -2607,7 +2910,7 @@
     const p = policyById(rev.policyId);
     if (!p) return;
     const oldJoined = (p.paragraphs || []).map(x => x.text).join('\n\n');
-    const cleanParas = (rev.paragraphs || []).map(x => ({ id: x.id, num: x.num || '', heading: x.heading, text: E.stripMarkupToClean(x.text) }));
+    const cleanParas = (rev.paragraphs || []).filter(x => x.status !== 'removed').map(x => ({ id: x.id, num: x.num || '', heading: x.heading, text: E.stripMarkupToClean(x.text) }));
     const newJoined = cleanParas.map(x => x.text).join('\n\n');
 
     p.paragraphs = cleanParas;
@@ -3505,7 +3808,7 @@
     openDialog('Edit Section (Tracked Changes)', form);
   }
 
-  function openCommentModal(rev, para) {
+  function openCommentModal(rev, para, quote) {
     const cIn = h('textarea', { rows: '4', placeholder: 'Add a review comment or question...', autofocus: true });
     const form = h('form', {
       style: 'display:flex;flex-direction:column;gap:12px',
@@ -3519,6 +3822,7 @@
           author: activeUser().name,
           at: new Date().toISOString(),
           text: cIn.value.trim(),
+          quote: quote || '',
           status: 'open',
           reply: '',
           replyBy: ''
@@ -3530,6 +3834,7 @@
       }
     },
       h('p', { class: 'small muted' }, 'Section: ' + para.heading),
+      quote ? h('blockquote', { style: 'margin:0;padding:8px 12px;border-left:3px solid var(--md-primary);background:var(--md-surface-container-low);border-radius:0 8px 8px 0;font-size:0.85rem' }, '\u201C' + quote + '\u201D') : null,
       h('div', { class: 'field full' }, h('label', {}, 'Comment'), cIn),
       h('div', { class: 'dlg-actions' },
         h('button', { type: 'button', class: 'btn text', onclick: closeDialog }, 'Cancel'),

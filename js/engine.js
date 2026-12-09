@@ -867,7 +867,13 @@ window.PolicyEngine = (function () {
     lines.push('');
     (paragraphs || []).forEach((p, idx) => {
       const num = p.num ? (p.num + ' ') : ((idx + 1) + '. ');
-      lines.push(num + (p.heading || 'Section'));
+      let tag = '';
+      if (mode === 'redline') {
+        if (p.status === 'added') tag = ' [NEW SECTION]';
+        else if (p.status === 'removed') tag = ' [REMOVED SECTION]';
+        else if (p.movedFrom !== undefined) tag = ' [MOVED FROM POSITION ' + p.movedFrom + ']';
+      }
+      lines.push(num + (p.heading || 'Section') + tag);
       const raw = mode === 'published' ? (p.baseText !== undefined ? p.baseText : p.text) : p.text;
       lines.push(mode === 'redline' ? String(raw || '') : stripMarkupToClean(raw));
       lines.push('');
@@ -1061,14 +1067,29 @@ window.PolicyEngine = (function () {
     }
 
     // Body paragraphs
-    for (let idx = 0; idx < paragraphs.length; idx++) {
-      const para = paragraphs[idx];
+    const bodyParas = mode === 'draft' ? paragraphs.filter(x => x.status !== 'removed') : paragraphs;
+    for (let idx = 0; idx < bodyParas.length; idx++) {
+      const para = bodyParas[idx];
       ensureSpace(42);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(10.5);
-      doc.setTextColor(15, 23, 42);
+      const secKind = mode === 'redline' ? (para.status === 'added' ? 'add' : para.status === 'removed' ? 'del' : para.movedFrom !== undefined ? 'mov' : '') : '';
+      const secRgb = secKind === 'add' ? [6, 95, 70] : secKind === 'del' ? [185, 28, 28] : secKind === 'mov' ? [29, 78, 216] : [15, 23, 42];
+      doc.setTextColor(secRgb[0], secRgb[1], secRgb[2]);
       const heading = (para.num ? para.num + '  ' : '') + (para.heading || 'Section ' + (idx + 1));
       doc.text(heading, margin, y);
+      if (secKind) {
+        const hw = doc.getTextWidth(heading);
+        doc.setDrawColor(secRgb[0], secRgb[1], secRgb[2]);
+        doc.setLineWidth(0.8);
+        if (secKind === 'del') doc.line(margin, y - 3.5, margin + hw, y - 3.5);
+        else doc.line(margin, y + 2, margin + hw, y + 2);
+        doc.setFontSize(7.5);
+        const tagTxt = secKind === 'add' ? 'NEW SECTION' : secKind === 'del' ? 'REMOVED SECTION' : 'MOVED FROM POSITION ' + para.movedFrom;
+        doc.text(tagTxt, margin + hw + 10, y);
+        doc.setFillColor(secRgb[0], secRgb[1], secRgb[2]);
+        doc.rect(margin - 8, y - 9, 2.5, 13, 'F');
+      }
       y += 15;
 
       doc.setFont('helvetica', 'normal');
@@ -1086,7 +1107,11 @@ window.PolicyEngine = (function () {
         }
       } else {
         // Inline styled redline word wrapping
-        const segs = tokenizeRichSegments(para.baseText, para.text, 'tracked');
+        const segs = para.status === 'removed'
+          ? [{ type: 'del', text: stripMarkupToClean(para.text || '') }]
+          : para.status === 'added'
+            ? [{ type: 'add', text: stripMarkupToClean(para.text || '') }]
+            : tokenizeRichSegments(para.baseText, para.text, 'tracked');
         let x = margin;
         for (const seg of segs) {
           const words = String(seg.text || '').split(/(\s+)/).filter(Boolean);
@@ -1149,6 +1174,7 @@ window.PolicyEngine = (function () {
 
   return {
     escapeHtml,
+    hasManualMarkup,
     diffWords,
     renderRedlineHtml,
     renderRichRedlineHtml,
