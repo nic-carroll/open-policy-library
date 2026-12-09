@@ -824,10 +824,109 @@ window.PolicyEngine = (function () {
     return result;
   }
 
+  /* ---------- Manual Markup + PDF/TXT Export & Import ---------- */
+  function stripMarkupToClean(text) {
+    return String(text || '')
+      .replace(/\[-([\s\S]*?)-\]/g, '')
+      .replace(/\[\+([\s\S]*?)\+\]/g, '$1')
+      .replace(/\[~([\s\S]*?)~\]/g, '$1')
+      .replace(/[ \t]{2,}/g, ' ')
+      .trim();
+  }
+
+  function hasManualMarkup(text) {
+    return /\[[-+~][\s\S]*?[-+~]\]/.test(String(text || ''));
+  }
+
+  function renderRichRedlineHtml(baseText, currentText, mode) {
+    const cur = String(currentText || '');
+    const base = String(baseText || '');
+    if (mode === 'published') return escapeHtml(base);
+    if (mode === 'clean') return escapeHtml(stripMarkupToClean(cur));
+    if (hasManualMarkup(cur)) {
+      const parts = cur.split(/(\[\+[\s\S]*?\+\]|\[-[\s\S]*?-\]|\[~[\s\S]*?~\])/g);
+      return parts.map(part => {
+        if (part.startsWith('[+') && part.endsWith('+]')) return '<ins class="redline-add">' + escapeHtml(part.slice(2, -2)) + '</ins>';
+        if (part.startsWith('[-') && part.endsWith('-]')) return '<del class="redline-del">' + escapeHtml(part.slice(2, -2)) + '</del>';
+        if (part.startsWith('[~') && part.endsWith('~]')) return '<span class="redline-moved">' + escapeHtml(part.slice(2, -2)) + '</span>';
+        return escapeHtml(part);
+      }).join('');
+    }
+    return base !== cur ? renderRedlineHtml(base, cur) : escapeHtml(cur);
+  }
+
+  function exportPolicyText(policy, paragraphs, mode) {
+    const lines = [];
+    lines.push((policy.title || 'Policy').toUpperCase());
+    lines.push('Policy Number: ' + (policy.number || 'N/A'));
+    lines.push('Area: ' + (policy.area || ''));
+    lines.push('Responsible Party: ' + (policy.owner || ''));
+    lines.push('Issued: ' + (policy.issued || 'Not set'));
+    lines.push('Revised: ' + (policy.revised || 'Not set'));
+    lines.push('Reviewed: ' + (policy.reviewed || 'Not set'));
+    lines.push('');
+    (paragraphs || []).forEach((p, idx) => {
+      const num = p.num ? (p.num + ' ') : ((idx + 1) + '. ');
+      lines.push(num + (p.heading || 'Section'));
+      const raw = mode === 'published' ? (p.baseText !== undefined ? p.baseText : p.text) : p.text;
+      lines.push(mode === 'redline' ? String(raw || '') : stripMarkupToClean(raw));
+      lines.push('');
+    });
+    return lines.join('\n');
+  }
+
+  let pdfJsPromise = null;
+  function loadPdfJs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (pdfJsPromise) return pdfJsPromise;
+    pdfJsPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+      s.onload = () => {
+        if (window.pdfjsLib) {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          resolve(window.pdfjsLib);
+        } else {
+          reject(new Error('PDF reader library did not initialize.'));
+        }
+      };
+      s.onerror = () => reject(new Error('Could not load PDF reader (requires internet access). You can paste text or upload a .txt/.md file offline.'));
+      document.head.appendChild(s);
+    });
+    return pdfJsPromise;
+  }
+
+  async function parsePdfPolicy(filename, arrayBuffer, defaultArea, defaultCycle) {
+    const pdfjs = await loadPdfJs();
+    const doc = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+    const pages = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i);
+      const tc = await page.getTextContent();
+      let lastY = null;
+      let pageStr = '';
+      for (const item of tc.items) {
+        const y = item.transform ? Math.round(item.transform[5]) : null;
+        if (lastY !== null && y !== null && Math.abs(y - lastY) > 10) pageStr += '\n';
+        else if (pageStr && !pageStr.endsWith(' ') && !pageStr.endsWith('\n')) pageStr += ' ';
+        pageStr += item.str;
+        lastY = y;
+      }
+      pages.push(pageStr);
+    }
+    const pol = parseTextPolicy(filename, pages.join('\n\n'), defaultArea, defaultCycle);
+    pol.pageCount = doc.numPages;
+    return pol;
+  }
+
   return {
     escapeHtml,
     diffWords,
     renderRedlineHtml,
+    renderRichRedlineHtml,
+    stripMarkupToClean,
+    exportPolicyText,
+    parsePdfPolicy,
     analyzePolicyAlignment,
     searchCorpus,
     answerQuestionOffline,
