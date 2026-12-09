@@ -6,7 +6,7 @@
   <title>Open Policy Library</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Bitter:wght@600;700&family=Inter:wght@500;600;700;800&family=Nunito+Sans:wght@400;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -17,120 +17,93 @@
     </div>
   </div>
 
+  <!-- Optional Full Width Top Logo Banner (Public Portal or Banner Mode) -->
   <div class="brand-banner" id="brand-banner" hidden>
     <div class="wrap brand-banner-inner" id="brand-banner-inner"></div>
   </div>
 
+  <!-- Primary Institutional Masthead -->
   <header class="site-head">
-    <div class="wrap app-bar">
-      <a class="brand" href="#leadership" id="brand-link">
-        <div class="brand-mark" id="brand-mark">PL</div>
-        <img class="brand-logo-img-sm" id="brand-logo-sm" alt="Institution logo" hidden>
-        <div class="brand-text">
-          <span class="brand-name" id="brand-name">Open Policy Library</span>
-          <span class="brand-sub" id="brand-sub">Policy Lifecycle and Alignment</span>
-        </div>
-      </a>
+    <div class="masthead">
+      <div class="wrap masthead-inner">
+        <a class="brand" href="#leadership" id="brand-link">
+          <div class="brand-mark" id="brand-mark">PL</div>
+          <img class="brand-logo-img-sm" id="brand-logo-sm" alt="Institution logo" hidden>
+          <span class="brand-divider" aria-hidden="true"></span>
+          <div class="brand-text">
+            <span class="brand-name" id="brand-name">Open Policy Library</span>
+            <span class="brand-sub" id="brand-sub">Policy Lifecycle and Alignment</span>
+          </div>
+        </a>
 
-      <nav class="app-tabs admin-only" id="main-tabs" aria-label="Primary Sections"></nav>
-
-      <div class="header-tools admin-only">
-        <label class="small muted" for="preset-switcher" hidden>Institution Preset</label>
-        <select id="preset-switcher" class="preset-select" aria-label="Switch institution preset">
-          <option value="columbia">Demo: Columbia County School District (Branded K12)</option>
-          <option value="aiken">Demo: Aiken County Public Schools (Branded K12)</option>
-          <option value="k12">Demo: Oakhaven County Schools (K12)</option>
-          <option value="higher_ed">Demo: Crestview State University (Higher Ed)</option>
-          <option value="blank">Start Blank / Custom Institution</option>
-        </select>
-        <button type="button" class="btn outlined sm" id="public-preview-btn" title="Preview branded public policy manual">Public Portal</button>
-        <button type="button" class="role-chip" id="user-switcher-btn" title="Switch active role or view activity">
-          <span id="active-user-label">Administrator</span>
-        </button>
+        <nav class="app-tabs admin-only" id="main-tabs" aria-label="Primary Sections"></nav>
       </div>
     </div>
-    <nav class="subnav admin-only" id="subnav-wrap" aria-label="Section Pages" hidden>
-      <div class="wrap subnav-inner" id="subnav"></div>
-    </nav>
+
+    <!-- Clean White Utility & Page Subnav Strip -->
+    <div class="subnav admin-only" id="subnav-wrap">
+      <div class="wrap subnav-bar">
+        <nav class="subnav-inner" id="subnav" aria-label="Section Pages"></nav>
+        <div class="header-tools">
+          <label class="sr-only" for="preset-switcher">Institution Preset</label>
+          <select id="preset-switcher" class="preset-select" aria-label="Switch institution preset">
+            <option value="k12">Demo: Oakhaven County Schools (K12)</option>
+            <option value="columbia">Demo: Columbia County School District (K12)</option>
+            <option value="aiken">Demo: Aiken County Public Schools (K12)</option>
+            <option value="higher_ed">Demo: Crestview State University (Higher Ed)</option>
+            <option value="blank">Start Blank / Custom Institution</option>
+          </select>
+          <button type="button" class="tool-btn" id="public-preview-btn" title="Preview branded public policy manual">Public Portal</button>
+          <button type="button" class="role-chip" id="user-switcher-btn" title="Switch active role">
+            <span class="role-dot" aria-hidden="true"></span>
+            <span id="active-user-label">Administrator</span>
+          </button>
+        </div>
+      </div>
+    </div>
   </header>
 
   <main class="wrap" id="app-main">
-    <!-- 0. Branded Public Policy Manual (BoardPolicyOnline style) -->
     <section class="view" id="manual" hidden></section>
-
-    <!-- 1. Dashboard -->
     <section class="view" id="leadership" hidden></section>
-
-    <!-- 2. All Policies -->
     <section class="view" id="register" hidden></section>
-
-    <!-- 3. Policy Detail -->
     <section class="view" id="policy" hidden></section>
-
-    <!-- 4. Ask a Question -->
     <section class="view" id="ask" hidden></section>
-
-    <!-- 5. Search Text -->
     <section class="view" id="search" hidden></section>
-
-    <!-- 6. Browse Documents -->
     <section class="view" id="browse" hidden></section>
-
-    <!-- 7. What Changed -->
     <section class="view" id="changes" hidden></section>
-
-    <!-- 8. Authority Alignment -->
     <section class="view" id="alignment" hidden></section>
-
-    <!-- 9. Alignment Detail -->
     <section class="view" id="alignmentdetail" hidden></section>
-
-    <!-- 10. Topic Matrix & Compliance Review -->
     <section class="view" id="topicmatrix" hidden></section>
-
-    <!-- 11. Bulk Decide Changes -->
     <section class="view" id="bulkdecide" hidden></section>
-
-    <!-- 12. Revisions & Review Cycles -->
     <section class="view" id="drafts" hidden></section>
-
-    <!-- 13. Tracked Changes Revision Editor -->
     <section class="view" id="draft" hidden></section>
-
-    <!-- 14. Review Cycle Detail -->
     <section class="view" id="review" hidden></section>
-
-    <!-- 15. Institution Setup, Importer & Sync -->
     <section class="view" id="setup" hidden></section>
-
-    <!-- 16. Access & Roles -->
     <section class="view" id="access" hidden></section>
-
-    <!-- 17. Activity Log -->
     <section class="view" id="activity" hidden></section>
-
-    <!-- 18. How a Policy Moves -->
     <section class="view" id="lifecycle" hidden></section>
-
-    <!-- 19. Directions -->
     <section class="view" id="guide" hidden></section>
   </main>
 
   <footer class="site-foot">
     <div class="wrap foot-inner">
-      <span id="foot-left">Open Policy Library for K12 Districts and Higher Education</span>
-      <span>
-        <a href="#lifecycle">How a Policy Moves</a> |
-        <a href="#setup">Institution Setup</a> |
+      <div class="foot-brand">
+        <strong id="foot-left">Open Policy Library</strong>
+        <span class="foot-sub" id="foot-sub">Policy lifecycle, tracked revisions, and governing authority alignment</span>
+      </div>
+      <div class="foot-links">
+        <a href="#manual">Public Manual</a>
+        <a href="#lifecycle">How a Policy Moves</a>
+        <a href="#setup">Branding & Setup</a>
         <a href="#activity">Activity Log</a>
-      </span>
+      </div>
     </div>
   </footer>
 
-  <!-- Native Modal Dialog -->
   <dialog id="app-dialog" closedby="any" aria-labelledby="dlg-title">
     <div class="dlg-head">
-      <h1 id="dlg-title" style="font-size:1.25rem">Dialog</h1>
+      <h1 id="dlg-title">Dialog</h1>
       <button type="button" class="btn text sm" id="dlg-close-x" aria-label="Close dialog">Close</button>
     </div>
     <div id="dlg-body"></div>

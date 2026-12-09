@@ -292,7 +292,13 @@
   function applyBrand() {
     const inst = STATE.institution;
     const b = getBranding();
-    document.documentElement.style.setProperty('--md-primary', inst.accentColor || '#0B57D0');
+    const primary = inst.accentColor || '#0F294A';
+    const mastBg = b.mastBg || (STATE.presetId === 'columbia' ? '#2B2D85' : STATE.presetId === 'aiken' ? '#144D7A' : STATE.presetId === 'higher_ed' ? '#0B2545' : 'color-mix(in srgb, ' + primary + ' 70%, #071426)');
+    const brandAccent = b.brandAccent || (STATE.presetId === 'columbia' ? '#DA1B00' : STATE.presetId === 'aiken' ? '#E0A800' : '#C89328');
+
+    document.documentElement.style.setProperty('--md-primary', primary);
+    document.documentElement.style.setProperty('--mast-bg', mastBg);
+    document.documentElement.style.setProperty('--brand-accent', brandAccent);
     document.documentElement.style.setProperty('--header-bg', b.headerBg);
     document.documentElement.style.setProperty('--header-fg', b.headerFg);
     document.documentElement.style.setProperty('--brand-font', fontStack(b.uiFont));
@@ -302,19 +308,19 @@
     $('public-exit-bar').hidden = !UI.publicMode;
     $('public-banner-note').textContent = 'Viewing Branded Public Policy Portal: ' + inst.name;
 
-    // Top Brand Banner (shown in Banner style or Public Portal mode)
+    // Top Brand Banner (shown in Public Portal mode or when user explicitly sets Banner style in Public Manual)
     const banner = $('brand-banner');
     const bannerInner = $('brand-banner-inner');
-    const showBanner = b.headerStyle === 'banner' || UI.publicMode;
+    const showBanner = UI.publicMode || (b.headerStyle === 'banner' && UI.view === 'manual');
     banner.hidden = !showBanner;
     banner.classList.toggle('centered', !!b.bannerCentered);
     if (showBanner) {
       const logoNode = b.logoUrl
         ? h('img', { src: b.logoUrl, alt: inst.name + ' logo' })
         : h('div', { style: 'display:flex;align-items:center;gap:12px' },
-            h('div', { class: 'brand-mark' }, (inst.shortName || inst.name.slice(0, 2)).slice(0, 4).toUpperCase()),
+            h('div', { class: 'brand-mark', style: 'background:var(--mast-bg)' }, (inst.shortName || inst.name.slice(0, 2)).slice(0, 4).toUpperCase()),
             h('div', {},
-              h('div', { style: 'font-size:1.35rem;font-weight:700;line-height:1.2' }, inst.name),
+              h('div', { style: 'font-size:1.35rem;font-weight:800;line-height:1.2' }, inst.name),
               h('div', { style: 'font-size:0.85rem;opacity:0.85' }, inst.governingBody + ' Policy Manual')
             )
           );
@@ -324,10 +330,10 @@
       bannerInner.replaceChildren(wrapLink);
     }
 
-    // Compact App Bar Logo
+    // Masthead Brand Lockup
     const mark = $('brand-mark');
     const smImg = $('brand-logo-sm');
-    if (b.logoUrl && !showBanner) {
+    if (b.logoUrl && b.headerBg && b.headerBg.toLowerCase() === mastBg.toLowerCase()) {
       mark.hidden = true;
       smImg.src = b.logoUrl;
       smImg.hidden = false;
@@ -338,13 +344,15 @@
     }
 
     $('brand-name').textContent = inst.name;
-    $('brand-sub').textContent = inst.type + ' | Policy Library';
+    $('brand-sub').textContent = 'Policy Library';
     $('foot-left').textContent = b.footerText;
+    const footSub = $('foot-sub');
+    if (footSub) footSub.textContent = inst.governingBody + ' | ' + inst.authorityName;
     document.title = inst.name + ' | Policy Library';
     const sw = $('preset-switcher');
     if (sw && STATE.presetId) sw.value = STATE.presetId;
     const u = activeUser();
-    $('active-user-label').textContent = u.name + ' (' + u.role + ')';
+    $('active-user-label').textContent = u.name;
   }
 
   function renderNav() {
@@ -364,18 +372,14 @@
 
     const subWrap = $('subnav-wrap');
     const subnav = $('subnav');
-    if (activeSec.pages.length > 1) {
-      subWrap.hidden = false;
-      subnav.replaceChildren(...activeSec.pages.map(([vid, label]) =>
-        h('button', {
-          type: 'button',
-          class: 'subtab' + (activePage === vid ? ' active' : ''),
-          onclick: () => go(vid)
-        }, label)
-      ));
-    } else {
-      subWrap.hidden = true;
-    }
+    subWrap.hidden = false;
+    subnav.replaceChildren(...activeSec.pages.map(([vid, label]) =>
+      h('button', {
+        type: 'button',
+        class: 'subtab' + (activePage === vid ? ' active' : ''),
+        onclick: () => go(vid)
+      }, label)
+    ));
   }
 
   function go(view, id) {
