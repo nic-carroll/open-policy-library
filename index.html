@@ -6,7 +6,7 @@
   <title>Open Policy Library</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Bitter:wght@600;700&family=Inter:wght@500;600;700;800&family=Nunito+Sans:wght@400;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Bitter:wght@600;700&family=Inter:wght@400;500;600;700;800&family=Nunito+Sans:wght@400;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -17,89 +17,106 @@
     </div>
   </div>
 
-  <!-- Optional Full Width Top Logo Banner (Public Portal or Banner Mode) -->
+  <!-- Branded Top Banner (Public Portal Mode) -->
   <div class="brand-banner" id="brand-banner" hidden>
     <div class="wrap brand-banner-inner" id="brand-banner-inner"></div>
   </div>
 
-  <!-- Primary Institutional Masthead -->
-  <header class="site-head">
-    <div class="masthead">
-      <div class="wrap masthead-inner">
-        <a class="brand" href="#leadership" id="brand-link">
-          <div class="brand-mark" id="brand-mark">PL</div>
-          <img class="brand-logo-img-sm" id="brand-logo-sm" alt="Institution logo" hidden>
-          <span class="brand-divider" aria-hidden="true"></span>
-          <div class="brand-text">
-            <span class="brand-name" id="brand-name">Open Policy Library</span>
-            <span class="brand-sub" id="brand-sub">Policy Lifecycle and Alignment</span>
+  <div class="app-shell" id="app-shell">
+    <!-- Backdrop for Mobile Sidebar Drawer -->
+    <div class="sidebar-scrim" id="sidebar-scrim" hidden></div>
+
+    <!-- Sleek Branded Left Sidebar Rail -->
+    <aside class="sidebar admin-only" id="sidebar" aria-label="Workspace Navigation">
+      <div class="sidebar-brand">
+        <a class="sb-brand-link" href="#leadership" id="brand-link">
+          <div class="sb-crest" id="sb-crest">
+            <img id="brand-logo-sm" alt="Institution crest" hidden>
+            <span id="brand-mark">PL</span>
+          </div>
+          <div class="sb-brand-text">
+            <span class="sb-brand-name" id="brand-name">Oakhaven County Schools</span>
+            <span class="sb-brand-sub" id="brand-sub">Policy Governance Suite</span>
           </div>
         </a>
-
-        <nav class="app-tabs admin-only" id="main-tabs" aria-label="Primary Sections"></nav>
+        <button type="button" class="sb-close-btn" id="sb-close-btn" aria-label="Close navigation">Close</button>
       </div>
-    </div>
 
-    <!-- Clean White Utility & Page Subnav Strip -->
-    <div class="subnav admin-only" id="subnav-wrap">
-      <div class="wrap subnav-bar">
-        <nav class="subnav-inner" id="subnav" aria-label="Section Pages"></nav>
-        <div class="header-tools">
-          <label class="sr-only" for="preset-switcher">Institution Preset</label>
-          <select id="preset-switcher" class="preset-select" aria-label="Switch institution preset">
-            <option value="k12">Demo: Oakhaven County Schools (K12)</option>
-            <option value="columbia">Demo: Columbia County School District (K12)</option>
-            <option value="aiken">Demo: Aiken County Public Schools (K12)</option>
-            <option value="higher_ed">Demo: Crestview State University (Higher Ed)</option>
-            <option value="blank">Start Blank / Custom Institution</option>
-          </select>
-          <button type="button" class="tool-btn" id="public-preview-btn" title="Preview branded public policy manual">Public Portal</button>
-          <button type="button" class="role-chip" id="user-switcher-btn" title="Switch active role">
-            <span class="role-dot" aria-hidden="true"></span>
-            <span id="active-user-label">Administrator</span>
+      <nav class="sidebar-nav" id="sidebar-nav" aria-label="Main Menu"></nav>
+
+      <div class="sidebar-foot">
+        <button type="button" class="user-card" id="user-switcher-btn" title="Switch active role">
+          <span class="user-avatar" id="user-avatar">JE</span>
+          <span class="user-meta">
+            <strong id="active-user-label">Dr. Jordan Ellis</strong>
+            <span id="active-user-role">Super Administrator</span>
+          </span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Right Workspace Column -->
+    <div class="workspace-col">
+      <!-- Crisp Single-Line Top Bar -->
+      <header class="topbar admin-only">
+        <div class="topbar-left">
+          <button type="button" class="icon-btn menu-btn" id="menu-toggle-btn" aria-label="Open menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
           </button>
+          <div class="topbar-search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="global-search-input" placeholder="Search policies, rules, or codes..." aria-label="Quick search policies">
+          </div>
         </div>
-      </div>
-    </div>
-  </header>
 
-  <main class="wrap" id="app-main">
-    <section class="view" id="manual" hidden></section>
-    <section class="view" id="leadership" hidden></section>
-    <section class="view" id="register" hidden></section>
-    <section class="view" id="policy" hidden></section>
-    <section class="view" id="ask" hidden></section>
-    <section class="view" id="search" hidden></section>
-    <section class="view" id="browse" hidden></section>
-    <section class="view" id="changes" hidden></section>
-    <section class="view" id="alignment" hidden></section>
-    <section class="view" id="alignmentdetail" hidden></section>
-    <section class="view" id="topicmatrix" hidden></section>
-    <section class="view" id="bulkdecide" hidden></section>
-    <section class="view" id="drafts" hidden></section>
-    <section class="view" id="draft" hidden></section>
-    <section class="view" id="review" hidden></section>
-    <section class="view" id="setup" hidden></section>
-    <section class="view" id="access" hidden></section>
-    <section class="view" id="activity" hidden></section>
-    <section class="view" id="lifecycle" hidden></section>
-    <section class="view" id="guide" hidden></section>
-  </main>
+        <div class="topbar-right">
+          <label class="sr-only" for="preset-switcher">Switch Institution</label>
+          <select id="preset-switcher" class="preset-select" aria-label="Switch institution preset">
+            <option value="k12">Oakhaven County Schools (K12)</option>
+            <option value="columbia">Columbia County Schools (K12)</option>
+            <option value="aiken">Aiken County Public Schools (K12)</option>
+            <option value="higher_ed">Crestview State University (Higher Ed)</option>
+            <option value="blank">Start Blank / Custom</option>
+          </select>
+          <button type="button" class="btn outlined sm" id="public-preview-btn">Public Portal</button>
+        </div>
+      </header>
 
-  <footer class="site-foot">
-    <div class="wrap foot-inner">
-      <div class="foot-brand">
-        <strong id="foot-left">Open Policy Library</strong>
-        <span class="foot-sub" id="foot-sub">Policy lifecycle, tracked revisions, and governing authority alignment</span>
-      </div>
-      <div class="foot-links">
-        <a href="#manual">Public Manual</a>
-        <a href="#lifecycle">How a Policy Moves</a>
-        <a href="#setup">Branding & Setup</a>
-        <a href="#activity">Activity Log</a>
-      </div>
+      <main class="workspace-main" id="app-main">
+        <section class="view" id="manual" hidden></section>
+        <section class="view" id="leadership" hidden></section>
+        <section class="view" id="register" hidden></section>
+        <section class="view" id="policy" hidden></section>
+        <section class="view" id="ask" hidden></section>
+        <section class="view" id="search" hidden></section>
+        <section class="view" id="browse" hidden></section>
+        <section class="view" id="changes" hidden></section>
+        <section class="view" id="alignment" hidden></section>
+        <section class="view" id="alignmentdetail" hidden></section>
+        <section class="view" id="topicmatrix" hidden></section>
+        <section class="view" id="bulkdecide" hidden></section>
+        <section class="view" id="drafts" hidden></section>
+        <section class="view" id="draft" hidden></section>
+        <section class="view" id="review" hidden></section>
+        <section class="view" id="setup" hidden></section>
+        <section class="view" id="access" hidden></section>
+        <section class="view" id="activity" hidden></section>
+        <section class="view" id="lifecycle" hidden></section>
+        <section class="view" id="guide" hidden></section>
+      </main>
+
+      <footer class="site-foot">
+        <div class="foot-inner">
+          <span id="foot-left">Oakhaven County School District Board Policy Manual</span>
+          <div class="foot-links">
+            <a href="#manual">Public Manual</a>
+            <a href="#lifecycle">How a Policy Moves</a>
+            <a href="#setup">Branding & Setup</a>
+          </div>
+        </div>
+      </footer>
     </div>
-  </footer>
+  </div>
 
   <dialog id="app-dialog" closedby="any" aria-labelledby="dlg-title">
     <div class="dlg-head">

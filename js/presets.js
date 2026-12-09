@@ -4,6 +4,14 @@
 
 window.POLICY_PRESETS = (function () {
   function buildK12Preset() {
+    var oakhavenSvg = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">' +
+      '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1B4D7E"/><stop offset="100%" stop-color="#0B2239"/></linearGradient></defs>' +
+      '<path d="M32 4 L56 12 V31 C56 46 45 55 32 60 C19 55 8 46 8 31 V12 Z" fill="url(#g)" stroke="#E0A938" stroke-width="2.5"/>' +
+      '<path d="M32 14 C36 20 42 22 42 28 C42 32 39 34 39 36 C42 38 41 44 35 44 L34 50 H30 L29 44 C23 44 22 38 25 36 C25 34 22 32 22 28 C22 22 28 20 32 14 Z" fill="#F2C14E"/>' +
+      '<path d="M32 18 V44" stroke="#0B2239" stroke-width="1.8" stroke-linecap="round"/>' +
+      '</svg>'
+    );
     return {
       schemaVersion: 1,
       presetId: 'k12',
@@ -11,12 +19,27 @@ window.POLICY_PRESETS = (function () {
         name: 'Oakhaven County School District',
         shortName: 'OCSD',
         type: 'K12 School District',
-        accentColor: '#0B57D0',
+        accentColor: '#1B4D7E',
         governingBody: 'Board of Education',
         authorityName: 'State Board of Education & DOE Rules',
         authorityShort: 'State DOE',
         defaultCycleMonths: 24,
         publicPortalUrl: 'https://policies.oakhaven.k12.example',
+        branding: {
+          logoUrl: oakhavenSvg,
+          logoLinkUrl: 'https://policies.oakhaven.k12.example',
+          headerStyle: 'banner',
+          bannerCentered: false,
+          mastBg: '#0B2239',
+          brandAccent: '#E0A938',
+          headerBg: '#0B2239',
+          headerFg: '#FFFFFF',
+          uiFont: 'Inter',
+          docFont: 'Nunito Sans',
+          footerText: 'Oakhaven County School District Board Policy Manual',
+          accessibilityUrl: '',
+          contactText: 'Questions regarding Oakhaven County School District policies may be directed to the Office of the Superintendent.'
+        },
         areas: [
           'Governance',
           'Administration',

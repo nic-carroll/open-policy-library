@@ -3,7 +3,7 @@
    alignment platform for K12 school districts and higher education institutions. */
 
 (() => {
-  const STORAGE_KEY = 'open_policy_library_state_v1';
+  const STORAGE_KEY = 'open_policy_library_state_v2';
   const SETTINGS_KEY = 'open_policy_library_settings_v1';
 
   const STAGES = [
@@ -240,19 +240,64 @@
   }
 
   /* ---------- Navigation & Branding ---------- */
-  function getSections() {
+  const ICONS = {
+    dashboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
+    manual: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
+    register: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
+    ask: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+    browse: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+    changes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+    grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+    sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+    users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
+  };
+
+  function getNavGroups() {
     const authLabel = STATE.institution.authorityShort || 'Authority';
     const openRevs = (STATE.revisions || []).filter(r => !['Published', 'Withdrawn'].includes(r.status)).length;
     const pendingChanges = (STATE.revisions || []).reduce((acc, r) => acc + (r.changes || []).filter(c => c.decision === 'pending').length, 0);
     return [
-      { label: 'Dashboard', pages: [['leadership', 'Dashboard'], ['activity', 'Activity Log']] },
-      { label: 'Public Manual', pages: [['manual', 'Branded Public Manual']] },
-      { label: 'Policies', count: (STATE.policies || []).length, pages: [['register', 'All Policies']] },
-      { label: 'Search', pages: [['ask', 'Ask a Question'], ['search', 'Search Text'], ['browse', 'Browse Documents'], ['changes', 'What Changed']] },
-      { label: authLabel + ' Alignment', count: pendingChanges || null, pages: [['alignment', authLabel + ' Alignment'], ['topicmatrix', 'Topic Matrix & Review'], ['bulkdecide', 'Decide Pending Changes']] },
-      { label: 'Revisions', count: openRevs || null, pages: [['drafts', 'Revisions & Review Cycles']] },
-      { label: 'Setup & Branding', pages: [['setup', 'Branding, Setup & Import'], ['access', 'Access & Roles']] },
-      { label: 'How It Works', pages: [['lifecycle', 'How a Policy Moves'], ['guide', 'Directions']] }
+      {
+        label: 'Overview',
+        items: [
+          { id: 'leadership', label: 'Dashboard', icon: 'dashboard' },
+          { id: 'manual', label: 'Public Policy Manual', icon: 'manual' }
+        ]
+      },
+      {
+        label: 'Policy Library',
+        items: [
+          { id: 'register', label: 'All Policies', icon: 'register', count: (STATE.policies || []).length },
+          { id: 'ask', label: 'Ask a Question', icon: 'ask' },
+          { id: 'search', label: 'Search Text', icon: 'search' },
+          { id: 'browse', label: 'Browse Documents', icon: 'browse' },
+          { id: 'changes', label: 'What Changed', icon: 'changes' }
+        ]
+      },
+      {
+        label: 'Governance & Alignment',
+        items: [
+          { id: 'alignment', label: authLabel + ' Alignment', icon: 'shield' },
+          { id: 'topicmatrix', label: 'Topic Matrix', icon: 'grid' },
+          { id: 'bulkdecide', label: 'Decide Changes', icon: 'check', count: pendingChanges || null },
+          { id: 'drafts', label: 'Revisions & Cycles', icon: 'edit', count: openRevs || null }
+        ]
+      },
+      {
+        label: 'Administration',
+        items: [
+          { id: 'setup', label: 'Branding & Setup', icon: 'sliders' },
+          { id: 'access', label: 'Access & Roles', icon: 'users' },
+          { id: 'activity', label: 'Activity Log', icon: 'clock' },
+          { id: 'lifecycle', label: 'How a Policy Moves', icon: 'help' }
+        ]
+      }
     ];
   }
 
@@ -260,15 +305,17 @@
     policy: 'register',
     alignmentdetail: 'alignment',
     draft: 'drafts',
-    review: 'drafts'
+    review: 'drafts',
+    guide: 'lifecycle'
   };
 
   function fontStack(name) {
     if (name === 'Assistant') return '"Assistant", system-ui, sans-serif';
     if (name === 'Arial') return 'Arial, Helvetica, sans-serif';
     if (name === 'Georgia') return 'Georgia, "Times New Roman", serif';
+    if (name === 'Nunito Sans') return '"Nunito Sans", system-ui, sans-serif';
     if (name === 'System UI') return 'system-ui, -apple-system, "Segoe UI", sans-serif';
-    return '"Roboto", system-ui, -apple-system, "Segoe UI", sans-serif';
+    return '"Inter", system-ui, -apple-system, "Segoe UI", sans-serif';
   }
 
   function getBranding() {
@@ -277,13 +324,15 @@
     return {
       logoUrl: b.logoUrl || '',
       logoLinkUrl: b.logoLinkUrl || inst.publicPortalUrl || '',
-      headerStyle: b.headerStyle || 'compact',
-      bannerCentered: b.bannerCentered !== false,
-      headerBg: b.headerBg || '#F0F4F9',
-      headerFg: b.headerFg || '#1F1F1F',
-      uiFont: b.uiFont || 'Roboto',
-      docFont: b.docFont || 'Roboto',
-      footerText: b.footerText || (inst.name + ' Policy Library (' + inst.type + ')'),
+      headerStyle: b.headerStyle || 'banner',
+      bannerCentered: !!b.bannerCentered,
+      mastBg: b.mastBg || '',
+      brandAccent: b.brandAccent || '',
+      headerBg: b.headerBg || '#0B2239',
+      headerFg: b.headerFg || '#FFFFFF',
+      uiFont: b.uiFont || 'Inter',
+      docFont: b.docFont || 'Nunito Sans',
+      footerText: b.footerText || (inst.name + ' Board Policy Manual'),
       accessibilityUrl: b.accessibilityUrl || '',
       contactText: b.contactText || ('Questions regarding policies may be directed to ' + inst.governingBody + '.')
     };
@@ -292,15 +341,15 @@
   function applyBrand() {
     const inst = STATE.institution;
     const b = getBranding();
-    const primary = inst.accentColor || '#0F294A';
-    const mastBg = b.mastBg || (STATE.presetId === 'columbia' ? '#2B2D85' : STATE.presetId === 'aiken' ? '#144D7A' : STATE.presetId === 'higher_ed' ? '#0B2545' : 'color-mix(in srgb, ' + primary + ' 70%, #071426)');
-    const brandAccent = b.brandAccent || (STATE.presetId === 'columbia' ? '#DA1B00' : STATE.presetId === 'aiken' ? '#E0A800' : '#C89328');
+    const primary = inst.accentColor || '#1B4D7E';
+    const mastBg = b.mastBg || (STATE.presetId === 'columbia' ? '#2B2D85' : STATE.presetId === 'aiken' ? '#144D7A' : STATE.presetId === 'higher_ed' ? '#0B2545' : 'color-mix(in srgb, ' + primary + ' 72%, #071426)');
+    const brandAccent = b.brandAccent || (STATE.presetId === 'columbia' ? '#DA1B00' : STATE.presetId === 'aiken' ? '#E0A800' : '#E0A938');
 
     document.documentElement.style.setProperty('--md-primary', primary);
     document.documentElement.style.setProperty('--mast-bg', mastBg);
     document.documentElement.style.setProperty('--brand-accent', brandAccent);
-    document.documentElement.style.setProperty('--header-bg', b.headerBg);
-    document.documentElement.style.setProperty('--header-fg', b.headerFg);
+    document.documentElement.style.setProperty('--header-bg', b.headerBg || mastBg);
+    document.documentElement.style.setProperty('--header-fg', b.headerFg || '#FFFFFF');
     document.documentElement.style.setProperty('--brand-font', fontStack(b.uiFont));
     document.documentElement.style.setProperty('--doc-font', fontStack(b.docFont));
 
@@ -308,21 +357,17 @@
     $('public-exit-bar').hidden = !UI.publicMode;
     $('public-banner-note').textContent = 'Viewing Branded Public Policy Portal: ' + inst.name;
 
-    // Top Brand Banner (shown in Public Portal mode or when user explicitly sets Banner style in Public Manual)
+    // Top Brand Banner (shown in Public Portal mode)
     const banner = $('brand-banner');
     const bannerInner = $('brand-banner-inner');
-    const showBanner = UI.publicMode || (b.headerStyle === 'banner' && UI.view === 'manual');
-    banner.hidden = !showBanner;
+    banner.hidden = !UI.publicMode;
     banner.classList.toggle('centered', !!b.bannerCentered);
-    if (showBanner) {
+    if (UI.publicMode) {
       const logoNode = b.logoUrl
         ? h('img', { src: b.logoUrl, alt: inst.name + ' logo' })
         : h('div', { style: 'display:flex;align-items:center;gap:12px' },
-            h('div', { class: 'brand-mark', style: 'background:var(--mast-bg)' }, (inst.shortName || inst.name.slice(0, 2)).slice(0, 4).toUpperCase()),
-            h('div', {},
-              h('div', { style: 'font-size:1.35rem;font-weight:800;line-height:1.2' }, inst.name),
-              h('div', { style: 'font-size:0.85rem;opacity:0.85' }, inst.governingBody + ' Policy Manual')
-            )
+            h('div', { style: 'font-size:1.35rem;font-weight:800;line-height:1.2' }, inst.name),
+            h('span', { style: 'font-size:0.85rem;opacity:0.85' }, inst.governingBody + ' Policy Manual')
           );
       const wrapLink = b.logoLinkUrl
         ? h('a', { class: 'brand-banner-logo', href: b.logoLinkUrl, target: '_blank', rel: 'noopener noreferrer' }, logoNode)
@@ -330,55 +375,64 @@
       bannerInner.replaceChildren(wrapLink);
     }
 
-    // Masthead Brand Lockup
+    // Sidebar Crest Image or Clean 2-Letter Monogram
     const mark = $('brand-mark');
     const smImg = $('brand-logo-sm');
-    if (b.logoUrl && b.headerBg && b.headerBg.toLowerCase() === mastBg.toLowerCase()) {
+    if (b.logoUrl) {
       mark.hidden = true;
       smImg.src = b.logoUrl;
       smImg.hidden = false;
     } else {
       smImg.hidden = true;
       mark.hidden = false;
-      mark.textContent = (inst.shortName || inst.name.slice(0, 2)).slice(0, 4).toUpperCase();
+      mark.textContent = (inst.shortName || inst.name.slice(0, 2)).slice(0, 2).toUpperCase();
     }
 
     $('brand-name').textContent = inst.name;
     $('brand-sub').textContent = 'Policy Library';
     $('foot-left').textContent = b.footerText;
-    const footSub = $('foot-sub');
-    if (footSub) footSub.textContent = inst.governingBody + ' | ' + inst.authorityName;
     document.title = inst.name + ' | Policy Library';
+
     const sw = $('preset-switcher');
     if (sw && STATE.presetId) sw.value = STATE.presetId;
+
     const u = activeUser();
     $('active-user-label').textContent = u.name;
+    const roleEl = $('active-user-role');
+    if (roleEl) roleEl.textContent = u.role;
+    const av = $('user-avatar');
+    if (av) {
+      const parts = String(u.name || 'PA').replace(/^(Dr\.|Mr\.|Ms\.|Mrs\.)\s*/i, '').split(/\s+/);
+      av.textContent = ((parts[0]?.[0] || 'P') + (parts[1]?.[0] || '')).toUpperCase();
+    }
+  }
+
+  function closeMobileMenu() {
+    const sb = $('sidebar');
+    const scrim = $('sidebar-scrim');
+    if (sb) sb.classList.remove('open');
+    if (scrim) scrim.hidden = true;
   }
 
   function renderNav() {
-    const sections = getSections();
+    const groups = getNavGroups();
     const activePage = DETAIL_PARENT[UI.view] || UI.view;
-    const activeSec = sections.find(s => s.pages.some(p => p[0] === activePage)) || sections[0];
-
-    const mainTabs = $('main-tabs');
-    mainTabs.replaceChildren(...sections.map(sec => {
-      const isAct = sec === activeSec;
-      return h('button', {
-        type: 'button',
-        class: 'app-tab' + (isAct ? ' active' : ''),
-        onclick: () => go(sec.pages[0][0])
-      }, sec.label, sec.count ? h('span', { class: 'count' }, sec.count) : null);
-    }));
-
-    const subWrap = $('subnav-wrap');
-    const subnav = $('subnav');
-    subWrap.hidden = false;
-    subnav.replaceChildren(...activeSec.pages.map(([vid, label]) =>
-      h('button', {
-        type: 'button',
-        class: 'subtab' + (activePage === vid ? ' active' : ''),
-        onclick: () => go(vid)
-      }, label)
+    const nav = $('sidebar-nav');
+    nav.replaceChildren(...groups.map(grp =>
+      h('div', { class: 'nav-group' },
+        h('div', { class: 'nav-group-label' }, grp.label),
+        ...grp.items.map(it =>
+          h('button', {
+            type: 'button',
+            class: 'nav-item' + (activePage === it.id ? ' active' : ''),
+            onclick: () => { closeMobileMenu(); go(it.id); }
+          },
+            h('span', { html: ICONS[it.icon] || ICONS.dashboard, style: 'display:inline-flex' }),
+            h('span', {}, it.label),
+            it.count ? h('span', { class: 'nav-badge' }, it.count) : null
+          )
+        )
+      )
     ));
   }
 
@@ -669,14 +723,35 @@
     const conflictPolicies = reports.filter(r => r.report.conflicts > 0);
     const redundantPolicies = reports.filter(r => r.report.verdict === 'Redundant Candidate');
 
-    const head = h('div', { class: 'view-head' },
-      h('div', { class: 'text' },
-        h('h2', {}, 'Policy Dashboard'),
-        h('p', { class: 'muted' }, STATE.institution.name + ' published policies, review schedule, active revisions, and ' + STATE.institution.authorityShort + ' alignment in one view. Click any metric or bar to inspect the policies behind it.')
+    const healthPct = activePolicies.length ? Math.round((okCount / activePolicies.length) * 100) : 100;
+    const radius = 30;
+    const circ = 2 * Math.PI * radius;
+    const dashOffset = circ * (1 - healthPct / 100);
+
+    const head = h('div', { class: 'hero-card' },
+      h('div', { class: 'hero-left' },
+        h('div', { class: 'hero-eyebrow' }, STATE.institution.type + '  |  ' + STATE.institution.governingBody),
+        h('div', { class: 'hero-title' }, STATE.institution.name + ' Policy Library'),
+        h('div', { class: 'hero-sub' }, 'Live policy health, tracked revisions, formal sign offs, and sentence level ' + STATE.institution.authorityShort + ' alignment in one branded workspace.'),
+        h('div', { class: 'hero-actions' },
+          h('button', { type: 'button', class: 'hero-btn-primary', onclick: () => go('manual') }, 'Open Public Manual'),
+          canEdit() ? h('button', { type: 'button', class: 'hero-btn-ghost', onclick: () => openNewPolicyModal() }, '+ New Policy') : null,
+          h('button', { type: 'button', class: 'hero-btn-ghost', onclick: () => go('ask') }, 'Ask a Question'),
+          h('button', { type: 'button', class: 'hero-btn-ghost', onclick: () => go('setup') }, 'Customize Brand')
+        )
       ),
-      h('div', { class: 'actions' },
-        h('button', { type: 'button', class: 'btn outlined', onclick: () => go('setup') }, 'Import or Configure'),
-        canEdit() ? h('button', { type: 'button', class: 'btn filled', onclick: () => openNewPolicyModal() }, '+ New Policy') : null
+      h('div', { class: 'hero-gauge' },
+        h('div', { class: 'gauge-ring' },
+          h('div', {
+            html: '<svg viewBox="0 0 74 74"><circle cx="37" cy="37" r="' + radius + '" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="6"/><circle cx="37" cy="37" r="' + radius + '" fill="none" stroke="var(--brand-accent)" stroke-width="6" stroke-linecap="round" stroke-dasharray="' + circ.toFixed(1) + '" stroke-dashoffset="' + dashOffset.toFixed(1) + '"/></svg>'
+          }),
+          h('div', { class: 'gauge-pct' }, healthPct + '%')
+        ),
+        h('div', { class: 'gauge-info' },
+          h('strong', {}, 'Policy Health Score'),
+          h('span', {}, okCount + ' of ' + activePolicies.length + ' active policies current'),
+          h('span', {}, conflictPolicies.length ? (conflictPolicies.length + ' ' + STATE.institution.authorityShort + ' conflict(s) flagged') : 'No authority conflicts')
+        )
       )
     );
 
@@ -2793,9 +2868,32 @@
     }
 
     $('preset-switcher').addEventListener('change', e => switchPreset(e.target.value));
-    $('user-switcher-btn').addEventListener('click', () => go('access'));
-    $('public-preview-btn').addEventListener('click', () => { UI.publicMode = true; go('manual'); });
+    $('user-switcher-btn').addEventListener('click', () => { closeMobileMenu(); go('access'); });
+    $('public-preview-btn').addEventListener('click', () => { closeMobileMenu(); UI.publicMode = true; go('manual'); });
     $('exit-public-btn').addEventListener('click', () => { UI.publicMode = false; go('leadership'); });
+
+    const menuBtn = $('menu-toggle-btn');
+    const closeBtn = $('sb-close-btn');
+    const scrim = $('sidebar-scrim');
+    if (menuBtn) {
+      menuBtn.addEventListener('click', () => {
+        $('sidebar').classList.add('open');
+        scrim.hidden = false;
+      });
+    }
+    if (closeBtn) closeBtn.addEventListener('click', closeMobileMenu);
+    if (scrim) scrim.addEventListener('click', closeMobileMenu);
+
+    const gSearch = $('global-search-input');
+    if (gSearch) {
+      gSearch.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && gSearch.value.trim()) {
+          UI.searchQ = gSearch.value.trim();
+          go('search');
+        }
+      });
+    }
+
     window.addEventListener('hashchange', () => { parseHash(); render(); });
 
     parseHash();
